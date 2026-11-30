@@ -93,10 +93,17 @@ export interface WriteReviewController {
   /** Elige el objetivo desde el buscador de la pantalla. */
   chooseTarget: (type: ReviewTargetType, id: string) => void
   handleSubmit: (event: FormEvent<HTMLFormElement>) => void
+  /** Abren la confirmación (CU-11 y CU-15); no borran todavía. */
   removeRating: () => void
   removeReview: () => void
+  /** Qué se va a eliminar mientras la confirmación está abierta. */
+  pendingRemoval: RemovalKind | null
+  confirmRemoval: () => void
+  cancelRemoval: () => void
   cancel: () => void
 }
+
+export type RemovalKind = 'rating' | 'review'
 
 /**
  * Controlador de Escribir Reseña (módulo Calificaciones y Reseñas).
@@ -124,6 +131,7 @@ export function useWriteReviewController(): WriteReviewController {
   const [fieldErrors, setFieldErrors] = useState<WriteReviewErrors>({})
   const [formError, setFormError] = useState<string | null>(null)
   const [submitting, setSubmitting] = useState(false)
+  const [pendingRemoval, setPendingRemoval] = useState<RemovalKind | null>(null)
 
   const existing = mine.status === 'ready' ? mine.data : null
   const defaults: WriteReviewValues = {
@@ -204,13 +212,21 @@ export function useWriteReviewController(): WriteReviewController {
     },
     handleSubmit,
     removeRating: () => {
-      const rating = existing?.rating
-      if (rating) remove(() => reviewsService.deleteRating(rating.id))
+      if (existing?.rating && !submitting) setPendingRemoval('rating')
     },
     removeReview: () => {
-      const review = existing?.review
-      if (review) remove(() => reviewsService.deleteReview(review.id))
+      if (existing?.review && !submitting) setPendingRemoval('review')
     },
+    pendingRemoval,
+    confirmRemoval: () => {
+      const kind = pendingRemoval
+      setPendingRemoval(null)
+      const rating = existing?.rating
+      const review = existing?.review
+      if (kind === 'rating' && rating) remove(() => reviewsService.deleteRating(rating.id))
+      if (kind === 'review' && review) remove(() => reviewsService.deleteReview(review.id))
+    },
+    cancelRemoval: () => setPendingRemoval(null),
     cancel: () => (resolved ? navigate(resolved.href) : navigate(-1)),
   }
 }

@@ -3,6 +3,7 @@ import circleCheckIcon from '../../../assets/icons/circle-check.svg'
 import playCircleIcon from '../../../assets/icons/play-circle.svg'
 import searchIcon from '../../../assets/icons/search-20.svg'
 import xIcon from '../../../assets/icons/x-16.svg'
+import { ConfirmDialog } from '../../../shared/ui/ConfirmDialog'
 import { FormAlert } from '../../../shared/ui/FormAlert'
 import { MaskIcon } from '../../../shared/ui/MaskIcon'
 import { PrimaryButton } from '../../../shared/ui/PrimaryButton'
@@ -146,6 +147,20 @@ export function WriteReviewPage() {
           )}
         </div>
       </form>
+
+      {/* Confirmación antes de borrar (CU-11 y CU-15, decisión del propietario 2026-11-30). */}
+      <ConfirmDialog
+        open={controller.pendingRemoval !== null}
+        title={controller.pendingRemoval === 'rating' ? '¿Quitar tu calificación?' : '¿Eliminar tu reseña?'}
+        description={
+          controller.pendingRemoval === 'rating'
+            ? 'Se borrará tu calificación y el promedio se actualizará. Esta acción no se puede deshacer.'
+            : 'Tu reseña dejará de verse en toda la comunidad. Esta acción no se puede deshacer.'
+        }
+        confirmLabel={controller.pendingRemoval === 'rating' ? 'Quitar' : 'Eliminar'}
+        onConfirm={controller.confirmRemoval}
+        onCancel={controller.cancelRemoval}
+      />
 
       {/* ComposerContext (solo escritorio): carátula 296, Heading/28 y textos de Figma. */}
       <aside className="hidden w-[344px] shrink-0 flex-col gap-5 self-start rounded-lg bg-surface-input-disabled p-6 leading-[1.4] lg:flex">

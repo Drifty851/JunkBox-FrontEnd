@@ -134,7 +134,14 @@ Sin solicitudes abiertas. HOME-01, HOME-02, HOME-04 y HOME-05 se resolvieron en 
 
 **Endpoints que usa:** `GET /music/search` (tres llamadas en paralelo: `type=track`, `album` y `artist`).
 
-Sin solicitudes abiertas. SEARCH-01 a SEARCH-04 se resolvieron en el backend (2026-11-17). Pendiente en el frontend: la pestaña Usuarios con `GET /users/search`, la estrella con `ratings` en las filas y la discografía del artista con `/music/artists/{id}/tracks` y `/albums`.
+SEARCH-01 a SEARCH-04 se resolvieron en el backend (2026-11-17). Desde el 2026-11-28 el frontend también usa `GET /users/search` (pestaña Usuarios) y `ratings` en cada resultado (`FrontEnd/implementacion.md` §6.9). Pendiente en el frontend: la discografía del artista con `/music/artists/{id}/tracks` y `/albums`.
+
+### SEARCH-05 · Número de seguidores en la búsqueda de usuarios
+- **Estado:** Pendiente · **Responsable:** Backend · **Bloqueante:** no.
+- **Qué pasa:** la tarjeta de usuario del Buscador (Figma 14296:9131) muestra "N seguidores". `GET /users/search` devuelve `id`, `username`, `display_name`, `avatar_url` y `followed_by_me`, pero no ese número.
+- **Qué se pide:** añadir `followers_count` (entero) a cada elemento de `results` en `GET /api/v1/users/search`, con el mismo valor que `GET /users/{id}`. Cambio aditivo: no cambia ningún campo actual.
+- **Alternativa en el frontend (implementada, TEMPORAL, decisión del propietario 2026-11-28):** después de cada búsqueda se pide `GET /users/{id}` de cada resultado (hasta 20 peticiones en paralelo) solo para ese número.
+- **Impacto en el frontend:** cuando exista, se quitan esas peticiones (`FrontEnd/src/features/search/controllers/useUserSearch.ts`) y la búsqueda vuelve a ser una sola llamada.
 
 ---
 
@@ -398,3 +405,4 @@ Decisión del propietario (2026-11-15): **mi perfil** (`/perfil`) sin bio. Despu
 | 2026-11-19 | Revisión del backend (commits `1c35740` a `2117b07`, 2026-11-16 y 17; respuestas en `Backend/junkbox-backend/docs/solicitudes.md`). **Retiradas por resueltas:** HOME-01, HOME-04, HOME-05, SEARCH-01 a SEARCH-04, COM-01, LIKE-01, FOL-01, FOL-02 y PROF-05 (HOME-02 ya estaba resuelta). **Cerradas:** HOME-03 (innecesaria tras HOME-01 y HOME-02) y HOME-06 (descartada: Web Playback SDK). **Retirada:** REV-01 (reemplazada el 2026-11-15). **Actualizadas:** PROF-01 y PROF-02 (proponen `/users/{id}/reviews` y `/ratings` con cursor y el `Review` del feed), PROF-03 (solo faltan las estadísticas de calificaciones), LIKE-02 y LIKE-03 (mismo contrato que `/reviews/{id}/like`) y CAT-01 (en gran parte cubierta por SEARCH-02). §1 añade los endpoints 13.1, 13.2 y 23 a 29, los campos nuevos de `Track` y `Review`, y la vuelta al puerto 8080 (`1c7b308`). Inicio ya usa `/home`, `/feed` y `/users/suggestions` (`FrontEnd/implementacion.md` §4.10). Al probar, el backend respondía `500` hasta que su desarrollador aplicó las migraciones pendientes. |
 | 2026-11-19 | Nuevas: PLAY-01 (vista previa de 30 s por ISRC con Deezer, para quien no vincula Spotify) y REV-03 (fragmento de 5 a 30 s en las reseñas). Plan de reproducción en §6: SDK en escritorio, Spotify Connect en teléfonos y tabletas (ya implementado en el frontend, sin backend). |
 | 2026-11-19 | Nueva: USER-04 (cuenta antigua con username fuera de la regla; su perfil no se puede abrir por username). |
+| 2026-11-28 | Nueva: SEARCH-05 (`followers_count` en `GET /users/search`). Mientras tanto, el frontend pide el perfil de cada resultado. |

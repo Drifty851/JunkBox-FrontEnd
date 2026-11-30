@@ -780,6 +780,35 @@ La búsqueda compara con `strict_word_similarity` sobre "título + artista" en l
 
 ---
 
+### 6.9 Buscador con datos reales (2026-11-28)
+
+El backend añadió la búsqueda de usuarios (`GET /users/search?q=&limit=`, SEARCH-04, commit `2117b07`) → `{ query, count, results: [{ id, username, display_name, avatar_url, followed_by_me }] }`, sin paginación y sin quien busca. También añadió `ratings: { count, average | null }` a cada resultado de `/music/search` (SEARCH-03, commit `34a027e`).
+
+**Usuarios (`?tipo=usuarios`):**
+- **Búsqueda:** `search/controllers/useUserSearch.ts` busca con la misma consulta de la URL (20 resultados). Cancela la búsqueda anterior y un `401` cierra la sesión. Estados: sin consulta, cargando (tarjetas grises), error con "Reintentar" y "No encontramos personas con “…”.".
+- **Tarjeta:** `UserResultCard` (Figma 14296:9131) conserva su diseño. El botón "Seguir" va en color de acción y "Siguiendo" en blanco con borde. Funciona con `useFollow` (estado compartido, §8.9); en mi propia tarjeta no hay botón.
+- **"N seguidores" (TEMPORAL hasta SEARCH-05, decisión del propietario):** la búsqueda no trae ese dato, así que se pide el perfil de cada resultado (`GET /users/{id}`) en paralelo, hasta 20 peticiones por búsqueda. Las tarjetas aparecen sin esperar y el número llega después; si un perfil falla, esa tarjeta no muestra la línea. Al seguir o dejar de seguir, el número sube o baja al momento. Cuando el backend añada `followers_count`, se quita el paso en `useUserSearch`.
+
+**Música:**
+- Cada canción, álbum y artista lleva su estrella "★ 4,6" (glifo de Figma, `MusicRow.rating`) cuando tiene calificaciones.
+- El álbum destacado usa su propio `ratings`. Se quitaron `searchService.getAlbumRating` y la petición extra a `/music/albums/{id}`.
+- `TrackSummary`, `Album` y `Artist` (`music/models/catalog.types.ts`) tienen `ratings` opcional: `target.summary` de las reseñas no lo trae.
+
+**Archivos:** `search/controllers/useUserSearch.ts` (nuevo), `useSearchController.ts`, `services/searchService.ts`, `models/search.types.ts`, `views/SearchPage.tsx`, `SearchResultsView.tsx`, `UserSearchResults.tsx`; `social/` (`UserSearchResult`, `searchUsers`); `music/models/catalog.types.ts`.
+
+**Limitaciones:**
+- Sin paginación en Usuarios: como mucho 20 resultados, porque el backend no tiene cursor.
+- Con 1 o 2 letras la búsqueda es aproximada (el backend usa trigramas).
+- Las cuentas con un username fuera de la regla (USER-04) aparecen, pero su perfil no se abre.
+
+**Verificación (2026-11-28):**
+
+| Prueba | Resultado |
+|---|---|
+| `pnpm typecheck` · `pnpm lint` · `pnpm build` | Correcto |
+| Forma de `GET /users/search` (consultas "drifty" y "omar", 2026-11-19) | La que usa el código |
+| Prueba en el navegador (Usuarios, Seguir, seguidores, estrellas, estados, 390/1440, Claro/Oscuro) | Pendiente: el backend no respondía al terminar |
+
 ## 7. Módulo 5: Fichas del catálogo (Canción, Álbum, Artista)
 
 ### 7.1 Pantallas de Figma
@@ -1684,3 +1713,5 @@ Además: probar las rutas del módulo con el backend en marcha (`pnpm dev`), rev
 | 2026-11-19 | Interacciones (§8.9): Me gusta y Seguir reales en las tarjetas de reseña (Inicio, Fichas, Reseña Completa) y Seguir en "Conecta por lo que suena". Estado compartido en `SocialProvider`; `SocialReviewCard`, `FollowButton` compartido; "N comentarios" con `comments_count`. |
 | 2026-11-19 | Perfil con datos reales (§12.8): `GET /users/{username}` para contadores y perfil de otros (Seguir con contador al momento, "No encontrado"), y Seguidores/Seguidos reales con scroll infinito. La paginación con cursor de Inicio pasa a `shared/hooks/useCursorList`. FOL-01, FOL-02 y PROF-05 en uso. |
 | 2026-11-19 | Corrección (Perfil): mi perfil y mis listas se piden por id; con un username antiguo con espacios los contadores salían en "—" (USER-04). |
+| 2026-11-28 | Buscador con datos reales (§6.9): pestaña Usuarios con `GET /users/search`, Seguir y número de seguidores (por ahora un `GET /users/{id}` por resultado, hasta SEARCH-05); estrella "★ N" en canciones, álbumes y artistas con `ratings` (SEARCH-03); el álbum destacado ya no pide su detalle. |
+| 2026-11-30 | Confirmación al eliminar (CU-11 y CU-15, decisión del propietario): "Quitar mi calificación" y "Eliminar mi reseña" abren `shared/ui/ConfirmDialog.tsx` (`<dialog>` nativo, Figma no tiene diseño de diálogo; foco inicial en "Cancelar", Escape y clic fuera cancelan). Probado con una cuenta de prueba: Cancelar y Escape conservan, Eliminar y Quitar borran; 390/1440. |

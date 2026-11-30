@@ -25,6 +25,8 @@ export interface TrackSummary {
   duration_ms: number | null
   has_embedding: boolean
   pending_embedding: boolean
+  /** En búsqueda, discografía, pistas de un álbum y /home (SEARCH-03); no en `target.summary`. */
+  ratings?: RatingSummary
 }
 
 /** domain.AudioFeatures: atributos acústicos (los de FreqBlog dejan algunos en null). */
@@ -69,6 +71,8 @@ export interface Artist {
   /** Solo existe si el artista llegó desde Spotify. */
   image_url: string | null
   created_at: string
+  /** En los listados (SEARCH-03); no en `target.summary`. */
+  ratings?: RatingSummary
 }
 
 /** domain.Album: resultado de búsqueda `type=album`. */
@@ -85,6 +89,8 @@ export interface Album {
   image_url: string | null
   total_tracks: number | null
   created_at: string
+  /** En los listados (SEARCH-03); no en `target.summary`. */
+  ratings?: RatingSummary
 }
 
 /**

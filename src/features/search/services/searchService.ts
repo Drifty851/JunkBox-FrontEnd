@@ -3,7 +3,6 @@ import { authService } from '../../auth/services/authService'
 import { musicApi } from '../../music/infrastructure/musicApi'
 import type { Album, Artist, TrackSummary } from '../../music/models/catalog.types'
 import type {
-  AlbumRating,
   AlbumResult,
   ArtistResult,
   SearchResults,
@@ -33,11 +32,12 @@ function toAlbumResult(album: Album): AlbumResult {
     year: album.release_year,
     kind: ALBUM_KINDS[album.album_type] ?? 'Álbum',
     imageUrl: album.image_url,
+    rating: album.ratings ?? null,
   }
 }
 
 function toArtistResult(artist: Artist): ArtistResult {
-  return { id: artist.id, name: artist.name, genre: artist.genres[0] ?? null, imageUrl: artist.image_url }
+  return { id: artist.id, name: artist.name, genre: artist.genres[0] ?? null, imageUrl: artist.image_url, rating: artist.ratings ?? null }
 }
 
 function toSongResult(track: TrackSummary): SongResult {
@@ -47,6 +47,7 @@ function toSongResult(track: TrackSummary): SongResult {
     artist: track.artist_name,
     album: track.album_title ?? null,
     imageUrl: track.album_image_url,
+    rating: track.ratings ?? null,
   }
 }
 
@@ -160,9 +161,4 @@ export const searchService = {
     return toSuggestions(await searchService.search(query, signal, SUGGESTION_LIMITS))
   },
 
-  /** Calificación de un álbum (GET /music/albums/{id}). */
-  async getAlbumRating(albumId: string, signal?: AbortSignal): Promise<AlbumRating> {
-    const album = await authService.withAccessToken((token) => musicApi.getAlbum(albumId, token, signal))
-    return { average: album.ratings.average, count: album.ratings.count }
-  },
 }

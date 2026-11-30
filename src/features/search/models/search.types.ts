@@ -11,15 +11,17 @@ export const USERS_KIND_VALUE = 'usuarios'
 export const kindFromParam = (value: string | null): SearchKind => (value === USERS_KIND_VALUE ? 'users' : 'music')
 
 /**
- * Persona en "Buscador · Usuarios" (contrato propuesto en SEARCH-04). Sin bio (decisión del
+ * Persona en "Buscador · Usuarios" (GET /users/search, SEARCH-04). Sin bio (decisión del
  * propietario, 2026-11-15, como en Perfil y Configuración).
  */
 export interface UserResult {
+  id: string
   username: string
   displayName: string | null
   avatarUrl: string | null
-  followersCount: number
-  /** Si ya la sigo ("Siguiendo"). */
+  /** De su perfil (TEMPORAL hasta SEARCH-05); null mientras llega o si no se pudo leer. */
+  followersCount: number | null
+  /** Si ya la sigo ("Siguiendo"), según el backend. */
   following: boolean
 }
 
@@ -33,6 +35,8 @@ export interface SongResult {
   album: string | null
   /** Carátula del álbum (`album_image_url`); null si el backend aún no la conoce. */
   imageUrl: string | null
+  /** Calificaciones de la comunidad (SEARCH-03); null si la respuesta no las trae. */
+  rating: AlbumRating | null
 }
 
 export interface AlbumResult {
@@ -45,6 +49,7 @@ export interface AlbumResult {
   /** "Álbum", "Sencillo" o "Recopilatorio". */
   kind: string
   imageUrl: string | null
+  rating: AlbumRating | null
 }
 
 export interface ArtistResult {
@@ -53,6 +58,7 @@ export interface ArtistResult {
   /** Primer género conocido, si lo hay. */
   genre: string | null
   imageUrl: string | null
+  rating: AlbumRating | null
 }
 
 export interface SearchResults {
@@ -77,7 +83,7 @@ export interface Suggestion {
   target: { type: 'song' | 'album' | 'artist'; id: string }
 }
 
-/** Calificación de un álbum (de su detalle; la búsqueda no la trae, SEARCH-03). */
+/** Calificaciones de un resultado (`ratings` de cada elemento, SEARCH-03). */
 export interface AlbumRating {
   average: number | null
   count: number

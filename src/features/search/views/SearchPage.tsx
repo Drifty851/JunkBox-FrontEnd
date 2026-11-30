@@ -1,6 +1,7 @@
 import { FormAlert } from '../../../shared/ui/FormAlert'
 import { SecondaryButton } from '../../../shared/ui/SecondaryButton'
 import { useSearchController } from '../controllers/useSearchController'
+import { useUserSearch } from '../controllers/useUserSearch'
 import { SearchHeader } from './SearchHeader'
 import { SearchResultsView } from './SearchResultsView'
 import { UserSearchResults } from './UserSearchResults'
@@ -11,17 +12,19 @@ import { UserSearchResults } from './UserSearchResults'
  * Endpoint: GET /api/v1/music/search (track, album y artist en paralelo).
  * Móvil: márgenes 16, arriba 12. Escritorio: márgenes 80, arriba 32, separación 24.
  * Los estados inicial, cargando, vacío y error no están en Figma (textos propios).
- * Usuarios (2026-11-15): Figma 14244:50943 / 14244:51045, plantilla hasta SEARCH-04.
+ * Usuarios: Figma 14244:50943 / 14244:51045, con GET /users/search desde el 2026-11-28 (§6.9).
+ * Las estrellas de cada resultado salen de `ratings` (SEARCH-03).
  */
 export function SearchPage() {
-  const { input, kind, selectKind, state, featuredRating, handleChange, handleSubmit, clear, retry } = useSearchController()
+  const { input, query, kind, selectKind, state, handleChange, handleSubmit, clear, retry } = useSearchController()
+  const users = useUserSearch(kind === 'users' ? query : '')
 
   return (
     <div className="mx-auto flex w-full max-w-[1440px] flex-col gap-3 px-4 pt-3 pb-4 md:gap-6 md:px-8 md:pt-8 md:pb-8 xl:px-20">
       <SearchHeader input={input} onChange={handleChange} onSubmit={handleSubmit} onClear={clear} kind={kind} onSelectKind={selectKind} />
 
       {kind === 'users' ? (
-        <UserSearchResults query={input.trim()} />
+        <UserSearchResults state={users.state} onRetry={users.retry} />
       ) : (
         <div aria-live="polite" aria-busy={state.status === 'loading'} className="w-full">
           {state.status === 'idle' && (
@@ -45,7 +48,7 @@ export function SearchPage() {
                 No encontramos resultados para “{state.results.query}”.
               </p>
             ) : (
-              <SearchResultsView results={state.results} featuredRating={featuredRating} />
+              <SearchResultsView results={state.results} />
             ))}
         </div>
       )}

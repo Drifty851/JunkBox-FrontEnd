@@ -1,6 +1,6 @@
 import { authService } from '../../auth/services/authService'
 import { socialApi } from '../infrastructure/socialApi'
-import type { ConnectionKind, ConnectionsPage, FeedPage, FeedTab, LikeResult, PublicProfile, UserSuggestion } from '../models/social.types'
+import type { ConnectionKind, ConnectionsPage, FeedPage, FeedTab, LikeResult, PublicProfile, UserSearchPage, UserSuggestion } from '../models/social.types'
 
 const call = <T>(request: (token: string) => Promise<T>) => authService.withAccessToken(request)
 
@@ -8,6 +8,10 @@ const call = <T>(request: (token: string) => Promise<T>) => authService.withAcce
 const FEED_PAGE_SIZE = 20
 /** Personas por página de seguidores y seguidos. */
 const CONNECTIONS_PAGE_SIZE = 20
+/** Resultados de la búsqueda de usuarios (el backend admite hasta 50, sin paginación). */
+const USER_SEARCH_LIMIT = 20
+/** Largo máximo de la consulta de usuarios en el backend. */
+const USER_QUERY_MAX = 100
 
 /**
  * Zona horaria del navegador: "Para ti" agrupa las reseñas por día en esa zona. Si el navegador
@@ -33,6 +37,11 @@ export const socialService = {
   async getSuggestions(limit: number, signal?: AbortSignal): Promise<UserSuggestion[]> {
     const page = await call((token) => socialApi.getSuggestions(limit, token, signal))
     return page.users
+  },
+
+  /** Personas cuyo nombre o @usuario coincide con la consulta (Buscador · Usuarios). */
+  searchUsers(query: string, signal?: AbortSignal): Promise<UserSearchPage> {
+    return call((token) => socialApi.searchUsers(query.slice(0, USER_QUERY_MAX), USER_SEARCH_LIMIT, token, signal))
   },
 
   /** Perfil público de una persona (por username o id). */

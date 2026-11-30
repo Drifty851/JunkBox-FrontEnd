@@ -3,7 +3,7 @@ import { useSearchParams } from 'react-router'
 import { ApiError } from '../../../shared/api/httpClient'
 import { useAuth } from '../../auth/controllers/authContext'
 import { toUserMessage } from '../../auth/services/errorMessages'
-import { kindFromParam, SEARCH_KIND_PARAM, USERS_KIND_VALUE, type AlbumRating, type SearchKind, type SearchResults } from '../models/search.types'
+import { kindFromParam, SEARCH_KIND_PARAM, USERS_KIND_VALUE, type SearchKind, type SearchResults } from '../models/search.types'
 import { searchService } from '../services/searchService'
 
 /**
@@ -25,12 +25,12 @@ type Outcome = { key: string; results: SearchResults } | { key: string; message:
 
 export interface SearchController {
   input: string
-  /** Pestaña activa (`?tipo=usuarios`). Usuarios aún no busca nada (SEARCH-04). */
+  /** Consulta confirmada en la URL (`?q=`); la usa también la pestaña Usuarios. */
+  query: string
+  /** Pestaña activa (`?tipo=usuarios`). En Usuarios no se busca música. */
   kind: SearchKind
   selectKind: (kind: SearchKind) => void
   state: SearchState
-  /** Calificación del álbum destacado (tarjeta de escritorio); `null` mientras no se conoce. */
-  featuredRating: AlbumRating | null
   handleChange: (event: ChangeEvent<HTMLInputElement>) => void
   /** Enter: busca sin esperar al debounce. */
   handleSubmit: (event: FormEvent<HTMLFormElement>) => void
@@ -50,7 +50,6 @@ export function useSearchController(): SearchController {
   const kind = kindFromParam(params.get(SEARCH_KIND_PARAM))
   const [input, setInput] = useState(query)
   const [outcome, setOutcome] = useState<Outcome | null>(null)
-  const [featured, setFeatured] = useState<{ albumId: string; rating: AlbumRating } | null>(null)
   const [attempt, setAttempt] = useState(0)
   /** Última consulta que escribió este controlador en la URL. */
   const committed = useRef(query)
@@ -103,21 +102,13 @@ export function useSearchController(): SearchController {
   // con su clave y el estado se deriva en el render (sin setState síncrono en el efecto).
   const key = `${attempt}:${query}`
   useEffect(() => {
-    // Usuarios no tiene endpoint (SEARCH-04): no se busca música en esa pestaña.
+    // La pestaña Usuarios tiene su propia búsqueda (useUserSearch): aquí no se busca música.
     if (query === '' || kind === 'users') return
     const controller = new AbortController()
     searchService
       .search(query, controller.signal)
-      .then((results) => {
-        setOutcome({ key, results })
-        const featured = results.albums[0]
-        if (featured) {
-          searchService
-            .getAlbumRating(featured.id, controller.signal)
-            .then((rating) => setFeatured({ albumId: featured.id, rating }))
-            .catch(() => undefined)
-        }
-      })
+      // Cada resultado trae sus calificaciones (SEARCH-03): el álbum destacado ya no pide su detalle.
+      .then((results) => setOutcome({ key, results }))
       .catch((error: unknown) => {
         if (controller.signal.aborted) return
         if (error instanceof ApiError && error.status === 401) {
@@ -134,9 +125,6 @@ export function useSearchController(): SearchController {
   else if (outcome?.key !== key) state = { status: 'loading', query }
   else if ('results' in outcome) state = { status: 'ready', results: outcome.results }
   else state = { status: 'error', query, message: outcome.message }
-
-  const featuredAlbumId = state.status === 'ready' ? state.results.albums[0]?.id : undefined
-  const featuredRating = featured !== null && featured.albumId === featuredAlbumId ? featured.rating : null
 
   const handleChange = useCallback((event: ChangeEvent<HTMLInputElement>) => setInput(event.target.value), [])
 
@@ -155,5 +143,5 @@ export function useSearchController(): SearchController {
 
   const retry = useCallback(() => setAttempt((value) => value + 1), [])
 
-  return { input, kind, selectKind, state, featuredRating, handleChange, handleSubmit, clear, retry }
+  return { input, query, kind, selectKind, state, handleChange, handleSubmit, clear, retry }
 }

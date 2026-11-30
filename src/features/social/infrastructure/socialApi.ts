@@ -1,5 +1,5 @@
 import { request } from '../../../shared/api/httpClient'
-import type { ConnectionKind, ConnectionsPage, FeedPage, FeedTab, LikeResult, PublicProfile, SuggestionPage } from '../models/social.types'
+import type { ConnectionKind, ConnectionsPage, FeedPage, FeedTab, LikeResult, PublicProfile, SuggestionPage, UserSearchPage } from '../models/social.types'
 
 /**
  * Adaptador de las rutas sociales del backend (handlers_social.go). Todo con Bearer.
@@ -43,6 +43,12 @@ export const socialApi = {
     const search = query.toString()
     const suffix = search ? `?${search}` : ''
     return request<ConnectionsPage>(`/users/${encodeURIComponent(idOrUsername)}/${kind}${suffix}`, { accessToken, signal })
+  },
+
+  /** GET /users/search?q=&limit= → 200 UserSearchPage · 400 si `q` está vacía o pasa de 100 caracteres. */
+  searchUsers(query: string, limit: number, accessToken: string, signal?: AbortSignal): Promise<UserSearchPage> {
+    const params = new URLSearchParams({ q: query, limit: String(limit) })
+    return request<UserSearchPage>(`/users/search?${params.toString()}`, { accessToken, signal })
   },
 
   /** POST (seguir) o DELETE (dejar de seguir) /users/{id}/follow → 200 PublicProfile. Idempotente. */

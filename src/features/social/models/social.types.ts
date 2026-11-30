@@ -78,3 +78,15 @@ export interface ConnectionsPage {
   next_cursor: string | null
   users: ConnectionUser[]
 }
+
+/** Resultado de GET /users/search (SEARCH-04). No trae el número de seguidores (SEARCH-05). */
+export interface UserSearchResult extends ReviewAuthor {
+  followed_by_me: boolean
+}
+
+/** GET /users/search?q=&limit= → 200. Sin paginación (`limit` 1..50); excluye a quien busca. */
+export interface UserSearchPage {
+  query: string
+  count: number
+  results: UserSearchResult[]
+}

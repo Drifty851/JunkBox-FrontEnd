@@ -12,10 +12,8 @@ import { Link } from 'react-router'
 /** Canciones visibles antes de "Ver todas las canciones" (Figma muestra 5 en escritorio). */
 const SONGS_PREVIEW = 5
 
-interface SearchResultsViewProps {
-  results: SearchResults
-  featuredRating: AlbumRating | null
-}
+/** "★ 4,6" de Figma en cada fila; sin calificaciones, nada. */
+const stars = (rating: AlbumRating | null) => (rating && rating.average !== null ? `★ ${formatRating(rating.average)}` : null)
 
 /**
  * Search results (Figma · 14244:50741 móvil / 14244:50854 escritorio).
@@ -23,13 +21,13 @@ interface SearchResultsViewProps {
  *  - Escritorio: Canciones a la izquierda y, a 48 px, una columna de 384 con las tarjetas
  *    AlbumResult (álbum destacado) y ArtistResult.
  */
-export function SearchResultsView({ results, featuredRating }: SearchResultsViewProps) {
+export function SearchResultsView({ results }: { results: SearchResults }) {
   return (
     <div className="flex w-full flex-col gap-6 md:flex-row md:items-start md:gap-12">
       <SongSection songs={results.songs} />
       {(results.albums.length > 0 || results.artists.length > 0) && (
         <div className="flex w-full flex-col gap-6 md:w-[384px] md:shrink-0">
-          {results.albums.length > 0 && <AlbumSection albums={results.albums} featuredRating={featuredRating} />}
+          {results.albums.length > 0 && <AlbumSection albums={results.albums} />}
           {results.artists.length > 0 && <ArtistSection artists={results.artists} />}
         </div>
       )}
@@ -71,6 +69,7 @@ function SongSection({ songs }: { songs: SongResult[] }) {
                 title={song.title}
                 subtitle={song.album ? `${song.artist} · ${song.album}` : song.artist}
                 imageUrl={song.imageUrl}
+                rating={stars(song.rating)}
                 to={songPath(song.spotifyId)}
                 action={<PlayButton label={`Reproducir ${song.title}`} onPlay={() => play(song.spotifyId)} />}
               />
@@ -93,9 +92,10 @@ function albumSubtitle(album: AlbumResult, withKind: boolean): string {
   return [album.artist, withKind ? album.kind : null, album.year].filter((part) => part !== null).join(' · ')
 }
 
-function AlbumSection({ albums, featuredRating }: { albums: AlbumResult[]; featuredRating: AlbumRating | null }) {
+function AlbumSection({ albums }: { albums: AlbumResult[] }) {
   const [expanded, setExpanded] = useState(false)
   const [featured, ...rest] = albums
+  const featuredRating = featured.rating
 
   return (
     <section
@@ -123,11 +123,12 @@ function AlbumSection({ albums, featuredRating }: { albums: AlbumResult[]; featu
         {albums.slice(0, 3).map((album) => (
           <li key={album.id}>
             <MusicRow
-                  title={album.title}
-                  subtitle={albumSubtitle(album, true)}
-                  imageUrl={album.imageUrl}
-                  to={albumPath(album.id)}
-                />
+              title={album.title}
+              subtitle={albumSubtitle(album, true)}
+              imageUrl={album.imageUrl}
+              rating={stars(album.rating)}
+              to={albumPath(album.id)}
+            />
           </li>
         ))}
       </ul>
@@ -175,6 +176,7 @@ function AlbumSection({ albums, featuredRating }: { albums: AlbumResult[]; featu
                   title={album.title}
                   subtitle={albumSubtitle(album, true)}
                   imageUrl={album.imageUrl}
+                  rating={stars(album.rating)}
                   to={albumPath(album.id)}
                 />
               </li>
@@ -200,6 +202,7 @@ function ArtistSection({ artists }: { artists: ArtistResult[] }) {
               title={artist.name}
               subtitle={artist.genre ? `Artista · ${artist.genre}` : 'Artista'}
               imageUrl={artist.imageUrl}
+              rating={stars(artist.rating)}
               shape="circle"
               to={artistPath(artist.id)}
             />
