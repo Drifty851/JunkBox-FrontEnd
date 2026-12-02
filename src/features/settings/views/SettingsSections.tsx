@@ -7,7 +7,8 @@ import { fieldDescriptionId } from '../../../shared/ui/fieldIds'
 import { MaskIcon } from '../../../shared/ui/MaskIcon'
 import { cn } from '../../../shared/utils/cn'
 import type { useSpotifyLink } from '../../player/controllers/useSpotifyLink'
-import { DEFAULT_FREQUENCY, FREQUENCY_OPTIONS } from '../models/settings'
+import { useRecommendationFrequency } from '../controllers/useRecommendationFrequency'
+import { FREQUENCY_OPTIONS } from '../models/settings'
 
 /** Título de sección: Title/16/SemiBold en móvil y Title/20/SemiBold en escritorio. */
 const SECTION_TITLE = 'text-base leading-[1.4] font-semibold text-fg md:text-xl'
@@ -149,28 +150,36 @@ export function SpotifySection({ link }: SpotifySectionProps) {
 
 /**
  * "Frecuencia de recomendaciones" (Figma · RecommendationFrequency, FrequencyOption 14296:4240 /
- * 14296:4283). Sin backend (PREF-01): se muestra "Semanal" marcado y deshabilitado.
- * Móvil: rejilla 2×2 de 32 px y texto 11; escritorio: lista de 48 px y texto 14.
+ * 14296:4283). La elección se guarda con `useRecommendationFrequency` (en el navegador hasta
+ * PREF-01). Móvil: rejilla 2×2 de 32 px y texto 11; escritorio: lista de 48 px y texto 14.
  */
 export function FrequencySection() {
+  const frequency = useRecommendationFrequency()
   return (
-    <fieldset disabled aria-describedby="frequency-pending" className="flex w-full min-w-0 flex-col gap-2 md:gap-3">
+    <fieldset className="flex w-full min-w-0 flex-col gap-2 md:gap-3">
       <legend className={cn(SECTION_TITLE, 'mb-2 md:mb-3')}>Frecuencia de recomendaciones</legend>
       <p className="hidden text-sm leading-[1.4] text-fg-soft md:block">
         Elige cuándo recibir nuevos descubrimientos. Tu ritmo, tus reglas.
       </p>
       <div className="grid grid-cols-2 gap-2 md:grid-cols-1 md:gap-3">
         {FREQUENCY_OPTIONS.map((option) => {
-          const selected = option.value === DEFAULT_FREQUENCY
+          const selected = option.value === frequency.value
           return (
             <label
               key={option.value}
               className={cn(
-                'flex h-8 items-center gap-2 rounded-lg border px-2 text-[11px] leading-[1.4] text-fg md:h-12 md:px-3 md:text-sm',
-                selected ? 'border-action font-medium' : 'border-line',
+                'flex h-8 cursor-pointer items-center gap-2 rounded-lg border px-2 text-[11px] leading-[1.4] text-fg has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-fg md:h-12 md:px-3 md:text-sm',
+                selected ? 'border-action font-medium' : 'border-line hover:border-fg-placeholder',
               )}
             >
-              <input type="radio" name="frequency" value={option.value} defaultChecked={selected} className="sr-only" />
+              <input
+                type="radio"
+                name="frequency"
+                value={option.value}
+                checked={selected}
+                onChange={() => frequency.choose(option.value)}
+                className="sr-only"
+              />
               {selected ? (
                 <MaskIcon src={radioCheckedIcon} size={16} className="bg-fg" />
               ) : (
@@ -181,9 +190,9 @@ export function FrequencySection() {
           )
         })}
       </div>
-      <span id="frequency-pending">
-        <PendingNote>Pendiente del backend: por ahora no se puede cambiar.</PendingNote>
-      </span>
+      <p role="status" className="min-h-4 text-[11px] leading-[1.4] text-fg-placeholder">
+        {frequency.saved && 'Preferencia guardada.'}
+      </p>
     </fieldset>
   )
 }

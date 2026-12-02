@@ -185,7 +185,10 @@ SEARCH-01 a SEARCH-04 se resolvieron en el backend (2026-11-17). Desde el 2026-1
 - **Estado:** Pendiente · **Responsable:** Backend y Producto · **Bloqueante:** no.
 - **Qué pasa:** Configuración tiene "Frecuencia de recomendaciones" (Semanal por defecto, Cada 3 días, Diario, Nunca). No hay dónde guardarla.
 - **Qué se pide:** `GET`/`PUT /api/v1/users/me/preferences` → `{ recommendation_frequency: "weekly" | "every_3_days" | "daily" | "never" }`.
-- **Alternativa en el frontend:** la sección se muestra deshabilitada con "Semanal" marcado.
+- **Por qué urge (2026-12-01):** es parte de la subetapa 1.3.5 ("Recomendaciones y sus frecuencias funcionales"). Además de guardarla, el motor de recomendaciones debería respetarla (con "Nunca" no se generan; CU-17 y CU-18 A1).
+- **Errores esperados:** `400` si el valor no es uno de los cuatro · `401` sin sesión.
+- **Alternativa en el frontend (implementada, TEMPORAL, decisión del propietario 2026-12-01):** la elección se guarda en el navegador, por usuario (`settings/controllers/useRecommendationFrequency.ts`), y se recuerda al volver. No llega al servidor ni cambia las recomendaciones.
+- **Impacto en el frontend:** cuando exista, solo cambia `useRecommendationFrequency.ts` (leer con GET al abrir Configuración y guardar con PUT al elegir).
 
 ---
 
@@ -407,3 +410,4 @@ Decisión del propietario (2026-11-15): **mi perfil** (`/perfil`) sin bio. Despu
 | 2026-11-19 | Nueva: USER-04 (cuenta antigua con username fuera de la regla; su perfil no se puede abrir por username). |
 | 2026-11-28 | Nueva: SEARCH-05 (`followers_count` en `GET /users/search`). Mientras tanto, el frontend pide el perfil de cada resultado. |
 | 2026-12-01 | Comentarios: el frontend ya usa `GET/POST /reviews/{id}/comments`, `GET /comments/{id}/replies` y `PUT/DELETE /comments/{id}` (hilos de 2 niveles con "@usuario"). |
+| 2026-12-01 | PREF-01 se vuelve prioritaria (subetapa 1.3.5): el frontend guarda la frecuencia en el navegador mientras tanto. |
