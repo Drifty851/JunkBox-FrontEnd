@@ -1,6 +1,6 @@
 import { authService } from '../../auth/services/authService'
 import { socialApi } from '../infrastructure/socialApi'
-import type { ConnectionKind, ConnectionsPage, FeedPage, FeedTab, LikeResult, PublicProfile, UserSearchPage, UserSuggestion } from '../models/social.types'
+import type { CommentPage, ConnectionKind, ConnectionsPage, FeedPage, FeedTab, LikeResult, PublicProfile, ReviewComment, UserSearchPage, UserSuggestion } from '../models/social.types'
 
 const call = <T>(request: (token: string) => Promise<T>) => authService.withAccessToken(request)
 
@@ -12,6 +12,8 @@ const CONNECTIONS_PAGE_SIZE = 20
 const USER_SEARCH_LIMIT = 20
 /** Largo máximo de la consulta de usuarios en el backend. */
 const USER_QUERY_MAX = 100
+/** Comentarios por página (backend: 1..50). */
+const COMMENTS_PAGE_SIZE = 20
 
 /**
  * Zona horaria del navegador: "Para ti" agrupa las reseñas por día en esa zona. Si el navegador
@@ -62,5 +64,23 @@ export const socialService = {
   /** Dar o quitar Me gusta a una reseña. */
   setLiked(reviewId: string, like: boolean): Promise<LikeResult> {
     return call((token) => socialApi.setLiked(reviewId, like, token))
+  },
+
+  /** Una página de comentarios principales de una reseña o de respuestas de un comentario. */
+  getCommentsPage(kind: 'review' | 'replies', id: string, cursor: string | null, signal?: AbortSignal): Promise<CommentPage> {
+    return call((token) => socialApi.getComments(kind, id, { limit: COMMENTS_PAGE_SIZE, cursor }, token, signal))
+  },
+
+  /** Publica un comentario o, con `parentId`, una respuesta. */
+  createComment(reviewId: string, content: string, parentId: string | null): Promise<ReviewComment> {
+    return call((token) => socialApi.createComment(reviewId, content, parentId, token))
+  },
+
+  updateComment(commentId: string, content: string): Promise<ReviewComment> {
+    return call((token) => socialApi.updateComment(commentId, content, token))
+  },
+
+  deleteComment(commentId: string): Promise<{ message: string }> {
+    return call((token) => socialApi.deleteComment(commentId, token))
   },
 }

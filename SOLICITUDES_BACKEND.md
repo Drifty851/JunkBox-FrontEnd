@@ -406,3 +406,4 @@ Decisión del propietario (2026-11-15): **mi perfil** (`/perfil`) sin bio. Despu
 | 2026-11-19 | Nuevas: PLAY-01 (vista previa de 30 s por ISRC con Deezer, para quien no vincula Spotify) y REV-03 (fragmento de 5 a 30 s en las reseñas). Plan de reproducción en §6: SDK en escritorio, Spotify Connect en teléfonos y tabletas (ya implementado en el frontend, sin backend). |
 | 2026-11-19 | Nueva: USER-04 (cuenta antigua con username fuera de la regla; su perfil no se puede abrir por username). |
 | 2026-11-28 | Nueva: SEARCH-05 (`followers_count` en `GET /users/search`). Mientras tanto, el frontend pide el perfil de cada resultado. |
+| 2026-12-01 | Comentarios: el frontend ya usa `GET/POST /reviews/{id}/comments`, `GET /comments/{id}/replies` y `PUT/DELETE /comments/{id}` (hilos de 2 niveles con "@usuario"). |

@@ -90,3 +90,29 @@ export interface UserSearchPage {
   count: number
   results: UserSearchResult[]
 }
+
+/**
+ * Comentario de una reseña (GET /reviews/{id}/comments, GET /comments/{id}/replies). Hilos de un
+ * nivel: las respuestas tienen `parent_id` del comentario principal. Al borrar, el backend lo
+ * conserva con `deleted: true` y `content: null` para no perder sus respuestas.
+ */
+export interface ReviewComment {
+  id: string
+  review_id: string
+  parent_id: string | null
+  author: ReviewAuthor
+  content: string | null
+  deleted: boolean
+  replies_count: number
+  created_at: string
+  updated_at: string
+}
+
+/** Página de comentarios o de respuestas, del más antiguo al más nuevo, con cursor. */
+export interface CommentPage {
+  review_id: string
+  parent_id: string | null
+  limit: number
+  next_cursor: string | null
+  comments: ReviewComment[]
+}

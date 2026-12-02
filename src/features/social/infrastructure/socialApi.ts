@@ -1,5 +1,5 @@
 import { request } from '../../../shared/api/httpClient'
-import type { ConnectionKind, ConnectionsPage, FeedPage, FeedTab, LikeResult, PublicProfile, SuggestionPage, UserSearchPage } from '../models/social.types'
+import type { CommentPage, ConnectionKind, ConnectionsPage, FeedPage, FeedTab, LikeResult, PublicProfile, ReviewComment, SuggestionPage, UserSearchPage } from '../models/social.types'
 
 /**
  * Adaptador de las rutas sociales del backend (handlers_social.go). Todo con Bearer.
@@ -59,5 +59,40 @@ export const socialApi = {
   /** POST (dar) o DELETE (quitar) /reviews/{id}/like → 200 LikeResult. Idempotente. */
   setLiked(reviewId: string, like: boolean, accessToken: string): Promise<LikeResult> {
     return request<LikeResult>(`/reviews/${encodeURIComponent(reviewId)}/like`, { method: like ? 'POST' : 'DELETE', accessToken })
+  },
+
+  /**
+   * GET /reviews/{id}/comments (comentarios principales) o /comments/{id}/replies (respuestas de
+   * un comentario principal) con ?limit=&cursor= → 200 CommentPage · 404 si no existe.
+   */
+  getComments(kind: 'review' | 'replies', id: string, params: { limit?: number; cursor?: string | null }, accessToken: string, signal?: AbortSignal): Promise<CommentPage> {
+    const query = new URLSearchParams()
+    if (params.limit !== undefined) query.set('limit', String(params.limit))
+    if (params.cursor) query.set('cursor', params.cursor)
+    const base = kind === 'review' ? `/reviews/${encodeURIComponent(id)}/comments` : `/comments/${encodeURIComponent(id)}/replies`
+    const search = query.toString()
+    return request<CommentPage>(search ? `${base}?${search}` : base, { accessToken, signal })
+  },
+
+  /**
+   * POST /reviews/{id}/comments { content, parent_id? } → 201 ReviewComment. Con `parent_id` de una
+   * respuesta, el backend la cuelga del comentario principal. 400 si el texto está vacío o pasa de 1000.
+   */
+  createComment(reviewId: string, content: string, parentId: string | null, accessToken: string): Promise<ReviewComment> {
+    return request<ReviewComment>(`/reviews/${encodeURIComponent(reviewId)}/comments`, {
+      method: 'POST',
+      body: parentId ? { content, parent_id: parentId } : { content },
+      accessToken,
+    })
+  },
+
+  /** PUT /comments/{id} { content } → 200 ReviewComment · 403 si no es el autor. */
+  updateComment(commentId: string, content: string, accessToken: string): Promise<ReviewComment> {
+    return request<ReviewComment>(`/comments/${encodeURIComponent(commentId)}`, { method: 'PUT', body: { content }, accessToken })
+  },
+
+  /** DELETE /comments/{id} → 200 · 403 si no es el autor. Queda como "eliminado" si tenía respuestas. */
+  deleteComment(commentId: string, accessToken: string): Promise<{ message: string }> {
+    return request<{ message: string }>(`/comments/${encodeURIComponent(commentId)}`, { method: 'DELETE', accessToken })
   },
 }

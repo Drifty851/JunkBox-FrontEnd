@@ -1,34 +1,155 @@
-import { useId, useState } from 'react'
+import { useId, useState, type FormEvent, type ReactNode } from 'react'
 import { Link } from 'react-router'
 import sendIcon from '../../../assets/icons/send-18.svg'
 import { Avatar } from '../../../shared/ui/Avatar'
+import { ConfirmDialog } from '../../../shared/ui/ConfirmDialog'
+import { FormAlert } from '../../../shared/ui/FormAlert'
 import { MaskIcon } from '../../../shared/ui/MaskIcon'
+import { SecondaryButton } from '../../../shared/ui/SecondaryButton'
 import { cn } from '../../../shared/utils/cn'
 import { defaultAvatarUrl } from '../../../shared/utils/defaultAvatar'
 import { formatRelativeTime } from '../../../shared/utils/formatTime'
 import type { UserProfile } from '../../auth/models/auth.types'
 import { userProfilePath } from '../../profile/models/profile'
-import { countReplies, MAX_COMMENT_INDENT, type CommentNode } from '../models/reviewDetail'
+import type { ReviewComment } from '../../social/models/social.types'
+import type { ReviewCommentsController } from '../controllers/useReviewComments'
+import { COMMENT_MAX_LENGTH, splitMention } from '../models/reviewDetail'
 
-/** Sin endpoints de comentarios ni Me gusta (COM-01, LIKE-02). */
-const PENDING = 'Disponible cuando el backend lo permita'
+const authorName = (comment: ReviewComment) => comment.author.display_name?.trim() || comment.author.username
+const LINK_BUTTON =
+  'cursor-pointer rounded hover:text-fg hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-fg disabled:cursor-progress'
 
-const authorName = (node: CommentNode) => node.comment.author.display_name?.trim() || node.comment.author.username
+/**
+ * CommentInput (Figma 14296:5773): borde `line`, radio 8, padding 12, separación 8; avatar 24,
+ * texto Body/13 y "send" 18. También sirve para responder y editar (no están en Figma: mismo
+ * estilo, con "Respondiendo a @usuario" o "Editando" encima y "Cancelar").
+ */
+function Composer({
+  user,
+  placeholder,
+  label,
+  initial = '',
+  context,
+  onCancel,
+  onSubmit,
+  autoFocus = false,
+}: {
+  user: UserProfile | null
+  placeholder: string
+  label: string
+  initial?: string
+  context?: string
+  onCancel?: () => void
+  onSubmit: (content: string) => Promise<string | null>
+  autoFocus?: boolean
+}) {
+  const inputId = useId()
+  const [value, setValue] = useState(initial)
+  const [sending, setSending] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+  const length = [...value.trim()].length
+  const tooLong = length > COMMENT_MAX_LENGTH
+  const canSend = length > 0 && !tooLong && !sending
+
+  async function submit(event: FormEvent) {
+    event.preventDefault()
+    if (!canSend) return
+    setSending(true)
+    setError(null)
+    const failure = await onSubmit(value.trim())
+    setSending(false)
+    if (failure) setError(failure)
+    else setValue('')
+  }
+
+  return (
+    <form onSubmit={submit} className="flex w-full flex-col gap-2">
+      {context && (
+        <p className="flex items-center justify-between gap-2 text-[11px] leading-[1.4] text-fg-placeholder">
+          <span className="truncate">{context}</span>
+          {onCancel && (
+            <button type="button" onClick={onCancel} className={LINK_BUTTON}>
+              Cancelar
+            </button>
+          )}
+        </p>
+      )}
+      <div className={cn('flex w-full items-center gap-2 rounded-lg border p-3', tooLong ? 'border-accent' : 'border-line')}>
+        <Avatar src={user?.avatar_url ?? null} fallbackSrc={user ? defaultAvatarUrl(user.username) : null} alt="" className="size-6 shrink-0" />
+        <label htmlFor={inputId} className="sr-only">
+          {label}
+        </label>
+        <input
+          id={inputId}
+          type="text"
+          value={value}
+          autoFocus={autoFocus}
+          onChange={(event) => {
+            setValue(event.target.value)
+            setError(null)
+          }}
+          placeholder={placeholder}
+          aria-invalid={tooLong || undefined}
+          className="min-w-0 flex-1 bg-transparent text-[13px] leading-[1.4] text-fg placeholder:text-fg-placeholder focus:outline-none"
+        />
+        <button
+          type="submit"
+          disabled={!canSend}
+          aria-label={label}
+          className="flex shrink-0 cursor-pointer rounded focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-fg disabled:cursor-not-allowed disabled:opacity-40"
+        >
+          <MaskIcon src={sendIcon} size={18} className="bg-fg" />
+        </button>
+      </div>
+      {tooLong && (
+        <p role="alert" className="text-[11px] leading-[1.4] text-accent">
+          El comentario no puede superar {COMMENT_MAX_LENGTH.toLocaleString('es-ES', { useGrouping: 'always' })} caracteres.
+        </p>
+      )}
+      {error && <FormAlert message={error} />}
+    </form>
+  )
+}
+
+/** Texto del comentario; una mención inicial "@usuario" enlaza a su perfil. */
+function CommentText({ comment }: { comment: ReviewComment }) {
+  if (comment.deleted || comment.content === null) {
+    return <p className="text-[13px] text-fg-placeholder italic">Comentario eliminado</p>
+  }
+  const { mention, text } = splitMention(comment.content)
+  return (
+    <p className="text-[13px] break-words whitespace-pre-line text-fg">
+      {mention && (
+        <>
+          <Link to={userProfilePath(mention)} className="rounded font-semibold hover:underline focus-visible:outline-2 focus-visible:outline-fg">
+            @{mention}
+          </Link>{' '}
+        </>
+      )}
+      {text}
+    </p>
+  )
+}
+
+interface ItemProps {
+  comment: ReviewComment
+  user: UserProfile | null
+  onReply: () => void
+  onDelete: () => void
+  onEdit: (content: string) => Promise<string | null>
+  children?: ReactNode
+}
 
 /**
  * CommentCard (Figma 14296:8890): avatar 28, separación 8; nombre Caption/12 SemiBold y hora
- * Caption/11 en text/secondary-2; texto Body/13; "♡ 12 · Responder" en Caption/11 text/secondary-2.
- * Respuestas anidadas (decisión del propietario, 2026-11-15; no está en Figma): sangría bajo el
- * avatar hasta MAX_COMMENT_INDENT niveles; más abajo siguen en ese nivel con "Respondiendo a
- * @usuario". Cada comentario con respuestas se puede contraer.
+ * Caption/11 en text/secondary-2; texto Body/13; acciones Caption/11 en text/secondary-2.
+ * Sin "♡ N": el backend no tiene Me gusta en comentarios (LIKE-02).
  */
-function CommentItem({ node, depth, replyingTo }: { node: CommentNode; depth: number; replyingTo: string | null }) {
-  const [open, setOpen] = useState(true)
-  const repliesId = useId()
-  const { comment } = node
-  const name = authorName(node)
-  const total = countReplies(node)
-  const nested = depth < MAX_COMMENT_INDENT
+function CommentItem({ comment, user, onReply, onDelete, onEdit, children }: ItemProps) {
+  const [editing, setEditing] = useState(false)
+  const name = authorName(comment)
+  const mine = user !== null && user.id === comment.author.id && !comment.deleted
+  const edited = !comment.deleted && new Date(comment.updated_at).getTime() - new Date(comment.created_at).getTime() > 1000
 
   return (
     <li className="flex w-full flex-col gap-4">
@@ -42,119 +163,213 @@ function CommentItem({ node, depth, replyingTo }: { node: CommentNode; depth: nu
               to={userProfilePath(comment.author.username)}
               className="truncate rounded text-xs font-semibold text-fg hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-fg"
             >
-              {name}
+              {comment.deleted ? 'Comentario eliminado' : name}
             </Link>
-            <span className="text-[11px] text-fg-placeholder">{formatRelativeTime(comment.created_at)}</span>
-          </p>
-          <p className="text-[13px] break-words whitespace-pre-line text-fg">
-            {replyingTo && <span className="text-fg-placeholder">Respondiendo a @{replyingTo} </span>}
-            {comment.content}
-          </p>
-          <p className="flex flex-wrap items-center gap-x-1 text-[11px] text-fg-placeholder">
-            <span aria-disabled="true" title={PENDING} aria-label={`${comment.likes_count} Me gusta`}>
-              ♡ {comment.likes_count}
+            <span className="text-[11px] text-fg-placeholder">
+              {formatRelativeTime(comment.created_at)}
+              {edited && ' · editado'}
             </span>
-            <span aria-hidden="true">·</span>
-            <span aria-disabled="true" title={PENDING}>
-              Responder
-            </span>
-            {total > 0 && (
-              <>
-                <span aria-hidden="true">·</span>
-                <button
-                  type="button"
-                  aria-expanded={open}
-                  aria-controls={repliesId}
-                  onClick={() => setOpen((value) => !value)}
-                  className="cursor-pointer rounded hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-fg"
-                >
-                  {open ? 'Ocultar respuestas' : total === 1 ? 'Ver 1 respuesta' : `Ver ${total} respuestas`}
-                </button>
-              </>
-            )}
           </p>
+          {editing ? (
+            <Composer
+              user={user}
+              label="Guardar comentario"
+              placeholder="Edita tu comentario…"
+              initial={comment.content ?? ''}
+              context="Editando tu comentario"
+              autoFocus
+              onCancel={() => setEditing(false)}
+              onSubmit={async (content) => {
+                const failure = await onEdit(content)
+                if (!failure) setEditing(false)
+                return failure
+              }}
+            />
+          ) : (
+            <CommentText comment={comment} />
+          )}
+          {!comment.deleted && !editing && (
+            <p className="flex flex-wrap items-center gap-x-1 text-[11px] text-fg-placeholder">
+              <button type="button" onClick={onReply} className={LINK_BUTTON}>
+                Responder
+              </button>
+              {mine && (
+                <>
+                  <span aria-hidden="true">·</span>
+                  <button type="button" onClick={() => setEditing(true)} className={LINK_BUTTON}>
+                    Editar
+                  </button>
+                  <span aria-hidden="true">·</span>
+                  <button type="button" onClick={onDelete} className={LINK_BUTTON}>
+                    Eliminar
+                  </button>
+                </>
+              )}
+            </p>
+          )}
         </div>
       </article>
-      {total > 0 && open && (
-        <ul id={repliesId} aria-label={`Respuestas a ${name}`} className={cn('flex flex-col gap-4', nested && 'ml-9')}>
-          {node.replies.map((reply) => (
-            <CommentItem
-              key={reply.comment.id}
-              node={reply}
-              depth={nested ? depth + 1 : depth}
-              replyingTo={nested ? null : comment.author.username}
-            />
-          ))}
-        </ul>
-      )}
+      {children}
     </li>
   )
 }
 
-/**
- * CommentInput (Figma 14296:5773): borde `line`, radio 8, padding 12, separación 8; avatar 24,
- * texto Body/13 y "send" 18. Deshabilitado hasta COM-01.
- */
-function CommentInput({ user }: { user: UserProfile | null }) {
-  const inputId = useId()
+/** Un comentario principal con su hilo de respuestas (un solo nivel de sangría). */
+function Thread({
+  root,
+  user,
+  controller,
+  onAskDelete,
+}: {
+  root: ReviewComment
+  user: UserProfile | null
+  controller: ReviewCommentsController
+  onAskDelete: (comment: ReviewComment) => void
+}) {
+  const [replyTo, setReplyTo] = useState<ReviewComment | null>(null)
+  const replies = controller.repliesOf(root.id)
+  const repliesId = useId()
+  const count = root.replies_count
+
   return (
-    <div className="flex w-full items-center gap-2 rounded-lg border border-line p-3">
-      <Avatar
-        src={user?.avatar_url ?? null}
-        fallbackSrc={user ? defaultAvatarUrl(user.username) : null}
-        alt=""
-        className="size-6 shrink-0"
-      />
-      <label htmlFor={inputId} className="sr-only">
-        Agrega un comentario
-      </label>
-      <input
-        id={inputId}
-        type="text"
-        disabled
-        title={PENDING}
-        placeholder="Agrega un comentario…"
-        className="min-w-0 flex-1 cursor-not-allowed bg-transparent text-[13px] leading-[1.4] text-fg placeholder:text-fg-placeholder focus:outline-none"
-      />
-      <button type="button" disabled aria-label="Enviar comentario" title={PENDING} className="flex shrink-0 cursor-not-allowed">
-        <MaskIcon src={sendIcon} size={18} className="bg-fg" />
-      </button>
-    </div>
+    <CommentItem
+      comment={root}
+      user={user}
+      onReply={() => setReplyTo(root)}
+      onDelete={() => onAskDelete(root)}
+      onEdit={(content) => controller.edit(root, content)}
+    >
+      <div className="ml-9 flex flex-col gap-4">
+        {count > 0 && (
+          <button
+            type="button"
+            aria-expanded={replies.open}
+            aria-controls={repliesId}
+            onClick={() => controller.toggleReplies(root)}
+            className={cn(LINK_BUTTON, 'self-start text-[11px] leading-[1.4] font-medium text-fg-placeholder')}
+          >
+            {replies.open ? 'Ocultar respuestas' : count === 1 ? 'Ver 1 respuesta' : `Ver ${count} respuestas`}
+          </button>
+        )}
+        {replies.open && (
+          <ul id={repliesId} aria-label={`Respuestas a ${authorName(root)}`} aria-busy={replies.loading} className="flex flex-col gap-4">
+            {replies.items.map((reply) => (
+              <CommentItem
+                key={reply.id}
+                comment={reply}
+                user={user}
+                onReply={() => setReplyTo(reply)}
+                onDelete={() => onAskDelete(reply)}
+                onEdit={(content) => controller.edit(reply, content)}
+              />
+            ))}
+          </ul>
+        )}
+        {replies.loading && <p className="text-[11px] text-fg-placeholder">Cargando respuestas…</p>}
+        {replies.error && <FormAlert message={replies.error} />}
+        {replies.open && replies.nextCursor && !replies.loading && (
+          <button type="button" onClick={() => controller.loadMoreReplies(root)} className={cn(LINK_BUTTON, 'self-start text-[11px] text-fg-placeholder')}>
+            Ver más respuestas
+          </button>
+        )}
+        {replyTo && (
+          <Composer
+            key={replyTo.id}
+            user={user}
+            label="Enviar respuesta"
+            placeholder="Escribe tu respuesta…"
+            context={`Respondiendo a @${replyTo.author.username}`}
+            autoFocus
+            onCancel={() => setReplyTo(null)}
+            onSubmit={async (content) => {
+              const failure = await controller.reply(root, replyTo, content)
+              if (!failure) setReplyTo(null)
+              return failure
+            }}
+          />
+        )}
+      </div>
+    </CommentItem>
   )
 }
 
 /**
- * CommentThread (Figma · ExpandedComments): SectionHeader "Comentarios (24)" Title/18 + "Más
- * recientes⌄", comentarios separados 24 y la caja para comentar. En escritorio va en un panel con
- * borde de 400 px (padding 24); en móvil, debajo de la reseña, sin borde.
+ * CommentThread (Figma · ExpandedComments) con datos reales (2026-12-01): "Comentarios (N)" en
+ * Title/18, los comentarios separados 24 y la caja para comentar. En escritorio va en un panel con
+ * borde de 400 px (padding 24); en móvil, debajo de la reseña, sin borde. Se quitó "Más
+ * recientes⌄": el backend los devuelve del más antiguo al más nuevo, como una conversación.
+ * Hilos de 2 niveles: responder a una respuesta la agrega al mismo hilo con "@usuario" (mentionFor).
  */
-export function CommentThread({ comments, total, user }: { comments: CommentNode[]; total: number | null; user: UserProfile | null }) {
+export function CommentThread({ controller, user }: { controller: ReviewCommentsController; user: UserProfile | null }) {
+  const [toDelete, setToDelete] = useState<ReviewComment | null>(null)
+  const [deleteError, setDeleteError] = useState<string | null>(null)
+  const { roots, total } = controller
+
   return (
     <section
       aria-labelledby="review-comments-title"
+      aria-busy={roots.status === 'loading'}
       className="flex w-full flex-col gap-6 xl:w-[400px] xl:shrink-0 xl:rounded-lg xl:border xl:border-line xl:p-6"
     >
-      <div className="flex w-full items-center justify-between leading-[1.4] whitespace-nowrap">
-        <h2 id="review-comments-title" className="text-lg font-semibold text-fg">
-          {total === null ? 'Comentarios' : `Comentarios (${total})`}
-        </h2>
-        <span aria-disabled="true" className="text-xs text-fg-placeholder">
-          Más recientes<span aria-hidden="true">⌄</span>
-        </span>
-      </div>
-      {comments.length > 0 ? (
-        <ul aria-label="Comentarios" className="flex w-full flex-col gap-6">
-          {comments.map((node) => (
-            <CommentItem key={node.comment.id} node={node} depth={1} replyingTo={null} />
+      <h2 id="review-comments-title" className="text-lg leading-[1.4] font-semibold text-fg">
+        {`Comentarios (${total})`}
+      </h2>
+
+      {roots.status === 'loading' && (
+        <ul aria-hidden="true" className="flex flex-col gap-6">
+          {[0, 1].map((i) => (
+            <li key={i} className="flex items-start gap-2">
+              <span className="size-7 shrink-0 rounded-full bg-surface-input-disabled motion-safe:animate-pulse" />
+              <span className="h-10 flex-1 rounded bg-surface-input-disabled motion-safe:animate-pulse" />
+            </li>
           ))}
         </ul>
-      ) : (
-        <div className="flex w-full flex-col items-start gap-1 rounded-lg border border-dashed border-line px-4 py-6">
-          <p className="text-sm leading-[1.4] text-fg">Aquí aparecerán los comentarios y sus respuestas.</p>
-          <p className="text-xs leading-[1.4] text-fg-placeholder">Pendiente del backend.</p>
+      )}
+
+      {roots.status === 'error' && (
+        <div className="flex flex-col items-start gap-3">
+          <FormAlert message={roots.message} />
+          <SecondaryButton label="Reintentar" onClick={controller.retry} />
         </div>
       )}
-      <CommentInput user={user} />
+
+      {roots.status === 'ready' &&
+        (roots.items.length === 0 ? (
+          <p className="text-sm leading-[1.4] text-fg-muted">Todavía no hay comentarios. Sé el primero en comentar.</p>
+        ) : (
+          <ul aria-label="Comentarios" className="flex w-full flex-col gap-6">
+            {roots.items.map((root) => (
+              <Thread key={root.id} root={root} user={user} controller={controller} onAskDelete={setToDelete} />
+            ))}
+          </ul>
+        ))}
+
+      {roots.status === 'ready' && roots.hasMore && (
+        <SecondaryButton
+          label={roots.loadingMore ? 'Cargando…' : 'Ver más comentarios'}
+          onClick={controller.loadMoreRoots}
+          aria-disabled={roots.loadingMore || undefined}
+        />
+      )}
+      {roots.status === 'ready' && roots.moreError && <FormAlert message={roots.moreError} />}
+      {deleteError && <FormAlert message={deleteError} />}
+
+      <Composer user={user} label="Enviar comentario" placeholder="Agrega un comentario…" onSubmit={controller.addComment} />
+
+      <ConfirmDialog
+        open={toDelete !== null}
+        title="¿Eliminar tu comentario?"
+        description="Tu comentario dejará de verse en esta reseña. Esta acción no se puede deshacer."
+        confirmLabel="Eliminar"
+        onCancel={() => setToDelete(null)}
+        onConfirm={() => {
+          const comment = toDelete
+          setToDelete(null)
+          setDeleteError(null)
+          if (comment) void controller.remove(comment).then(setDeleteError)
+        }}
+      />
     </section>
   )
 }
+

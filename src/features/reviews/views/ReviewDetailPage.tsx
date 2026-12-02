@@ -17,7 +17,7 @@ import { CommentThread } from './CommentThread'
  */
 export function ReviewDetailPage() {
   const navigate = useNavigate()
-  const { user, state, retry, comments, commentsTotal } = useReviewDetailController()
+  const { user, state, retry, comments } = useReviewDetailController()
   const data = state.status === 'ready' ? state.data : null
   const authorName = data ? data.review.author.display_name?.trim() || data.review.author.username : null
 
@@ -70,7 +70,7 @@ export function ReviewDetailPage() {
       {header(`La reseña de ${authorName}`)}
       <div className="flex w-full flex-col gap-6 xl:flex-row xl:items-start xl:gap-12">
         <div className="flex min-w-0 flex-1 flex-col gap-4">
-          <SocialReviewCard full review={review} music={music} />
+          <SocialReviewCard full review={{ ...review, comments_count: comments.total }} music={music} />
           {caption && (
             <p className="text-xs leading-[1.4] text-fg-placeholder">
               {music ? (
@@ -83,7 +83,7 @@ export function ReviewDetailPage() {
             </p>
           )}
         </div>
-        <CommentThread comments={comments} total={commentsTotal} user={user} />
+        <CommentThread controller={comments} user={user} />
       </div>
     </DetailLayout>
   )

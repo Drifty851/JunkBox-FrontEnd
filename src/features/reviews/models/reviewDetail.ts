@@ -1,63 +1,17 @@
-import type { ReviewAuthor } from './review.types'
-
 /** Reseña Completa (Figma 14244:52342 / 14244:52506). `:id` es el UUID de la reseña. */
 export const REVIEW_PATH = '/resena/:id'
 export const reviewPath = (id: string) => `/resena/${encodeURIComponent(id)}`
 
-/**
- * Comentario de una reseña tal como lo propone COM-01 (SOLICITUDES_BACKEND.md): lista plana en la
- * que cada comentario dice a quién responde (`parent_id`). Las respuestas pueden tener respuestas
- * sin límite (decisión del propietario, 2026-11-15).
- */
-export interface ReviewCommentDto {
-  id: string
-  review_id: string
-  parent_id: string | null
-  author: ReviewAuthor
-  content: string
-  likes_count: number
-  liked_by_me: boolean
-  created_at: string
-}
-
-/** Nodo del hilo: el comentario con sus respuestas, de la más antigua a la más reciente. */
-export interface CommentNode {
-  comment: ReviewCommentDto
-  replies: CommentNode[]
-}
-
-/**
- * Sangría máxima del hilo (decisión del propietario, 2026-11-15): hasta 3 niveles. Las respuestas
- * más profundas se muestran en el nivel 3 con "Respondiendo a @usuario", para que en móvil (390 px)
- * el texto no se aplaste.
- */
-export const MAX_COMMENT_INDENT = 3
-
-/** Largo máximo de un comentario (propuesto en COM-01). */
+/** Largo máximo de un comentario (backend: MaxCommentLen, 1 a 1000 caracteres). */
 export const COMMENT_MAX_LENGTH = 1000
 
-/**
- * Arma el hilo a partir de la lista plana. Los comentarios principales van del más reciente al
- * más antiguo ("Más recientes", Figma); las respuestas, en orden de conversación. Una respuesta cuyo
- * padre no llegó se muestra como comentario principal para no perderla.
- */
-export function buildCommentTree(comments: ReviewCommentDto[]): CommentNode[] {
-  const nodes = new Map<string, CommentNode>()
-  for (const comment of comments) nodes.set(comment.id, { comment, replies: [] })
-  const roots: CommentNode[] = []
-  for (const node of nodes.values()) {
-    const parent = node.comment.parent_id ? nodes.get(node.comment.parent_id) : undefined
-    if (parent && parent !== node) parent.replies.push(node)
-    else roots.push(node)
-  }
-  const byDate = (a: CommentNode, b: CommentNode) => a.comment.created_at.localeCompare(b.comment.created_at)
-  for (const node of nodes.values()) node.replies.sort(byDate)
-  return roots.sort((a, b) => byDate(b, a))
-}
+/** Prefijo de una respuesta a otra respuesta (hilos de 2 niveles, decisión del propietario 2026-12-01). */
+export const mentionFor = (username: string) => `@${username} `
 
-/** Total de respuestas bajo un comentario (todas las generaciones). */
-export function countReplies(node: CommentNode): number {
-  return node.replies.reduce((total, reply) => total + 1 + countReplies(reply), 0)
+/** Separa la mención inicial ("@usuario ") del resto del texto, para enlazarla al perfil. */
+export function splitMention(content: string): { mention: string | null; text: string } {
+  const match = /^@([A-Za-z0-9_.]{3,50})\s/.exec(content)
+  return match ? { mention: match[1], text: content.slice(match[0].length) } : { mention: null, text: content }
 }
 
 /** "Publicada hoy a las 9:31" / "Publicada el 3 de noviembre de 2026 a las 18:05" (Figma). */
