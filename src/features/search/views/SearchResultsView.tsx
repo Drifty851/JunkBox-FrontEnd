@@ -21,14 +21,14 @@ const stars = ratingStars
  *  - Escritorio: Canciones a la izquierda y, a 48 px, una columna de 384 con las tarjetas
  *    AlbumResult (álbum destacado) y ArtistResult.
  */
-export function SearchResultsView({ results }: { results: SearchResults }) {
+export function SearchResultsView({ results, recommended = false }: { results: SearchResults; recommended?: boolean }) {
   return (
     <div className="flex w-full flex-col gap-6 md:flex-row md:items-start md:gap-12">
-      <SongSection songs={results.songs} />
+      <SongSection songs={results.songs} recommended={recommended} />
       {(results.albums.length > 0 || results.artists.length > 0) && (
         <div className="flex w-full flex-col gap-6 md:w-[384px] md:shrink-0">
-          {results.albums.length > 0 && <AlbumSection albums={results.albums} />}
-          {results.artists.length > 0 && <ArtistSection artists={results.artists} />}
+          {results.albums.length > 0 && <AlbumSection albums={results.albums} recommended={recommended} />}
+          {results.artists.length > 0 && <ArtistSection artists={results.artists} recommended={recommended} />}
         </div>
       )}
     </div>
@@ -44,17 +44,17 @@ function SectionHeader({ title, aside }: { title: string; aside?: ReactNode }) {
   )
 }
 
-function SongSection({ songs }: { songs: SongResult[] }) {
+function SongSection({ songs, recommended }: { songs: SongResult[]; recommended: boolean }) {
   const { play } = usePlayer()
   const [expanded, setExpanded] = useState(false)
   const visible = expanded ? songs : songs.slice(0, SONGS_PREVIEW)
 
   return (
-    <section aria-label="Canciones" className="flex w-full min-w-0 flex-col items-start gap-2 md:flex-1">
+    <section aria-label={recommended ? 'Canciones recomendadas' : 'Canciones'} className="flex w-full min-w-0 flex-col items-start gap-2 md:flex-1">
       <SectionHeader
-        title="Canciones"
+        title={recommended ? 'Canciones recomendadas' : 'Canciones'}
         aside={
-          <p className="text-xs whitespace-nowrap text-fg-placeholder">
+          !recommended && <p className="text-xs whitespace-nowrap text-fg-placeholder">
             {songs.length === 1 ? '1 resultado' : `${songs.length} resultados`}
           </p>
         }
@@ -92,18 +92,18 @@ function albumSubtitle(album: AlbumResult, withKind: boolean): string {
   return [album.artist, withKind ? album.kind : null, album.year].filter((part) => part !== null).join(' · ')
 }
 
-function AlbumSection({ albums }: { albums: AlbumResult[] }) {
+function AlbumSection({ albums, recommended }: { albums: AlbumResult[]; recommended: boolean }) {
   const [expanded, setExpanded] = useState(false)
   const [featured, ...rest] = albums
   const featuredRating = featured.rating
 
   return (
     <section
-      aria-label="Álbumes"
+      aria-label={recommended ? 'Álbumes recomendados' : 'Álbumes'}
       className="flex w-full flex-col gap-2 md:gap-4 md:rounded-lg md:border md:border-line md:p-6"
     >
       <SectionHeader
-        title="Álbumes"
+        title={recommended ? 'Álbumes recomendados' : 'Álbumes'}
         aside={
           rest.length > 0 && (
             <button
@@ -188,13 +188,13 @@ function AlbumSection({ albums }: { albums: AlbumResult[] }) {
   )
 }
 
-function ArtistSection({ artists }: { artists: ArtistResult[] }) {
+function ArtistSection({ artists, recommended }: { artists: ArtistResult[]; recommended: boolean }) {
   return (
     <section
-      aria-label="Artistas"
+      aria-label={recommended ? 'Artistas recomendados' : 'Artistas'}
       className="flex w-full flex-col gap-2 md:gap-3 md:rounded-lg md:border md:border-line md:p-6"
     >
-      <SectionHeader title="Artistas" />
+      <SectionHeader title={recommended ? 'Artistas recomendados' : 'Artistas'} />
       <ul className="w-full">
         {artists.map((artist) => (
           <li key={artist.id}>

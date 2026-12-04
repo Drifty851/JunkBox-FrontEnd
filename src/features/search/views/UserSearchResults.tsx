@@ -8,6 +8,8 @@ import { formatCount } from '../../../shared/utils/formatRating'
 import { useAuth } from '../../auth/controllers/authContext'
 import { userProfilePath } from '../../profile/models/profile'
 import { useFollow } from '../../social/controllers/socialContext'
+import type { LoadState } from '../../catalog/controllers/useLoad'
+import type { UserSuggestion } from '../../social/models/social.types'
 import type { UserSearchState } from '../controllers/useUserSearch'
 import type { UserResult } from '../models/search.types'
 
@@ -22,7 +24,7 @@ const followersLabel = (count: number) => (count === 1 ? '1 seguidor' : `${forma
  * por encima del enlace. Seguir usa el estado compartido (2026-11-28) y el número de seguidores se
  * ajusta al momento; mientras no llega (TEMPORAL hasta SEARCH-05) la línea no se muestra.
  */
-export function UserResultCard({ user, isMe }: { user: UserResult; isMe: boolean }) {
+export function UserResultCard({ user, isMe, note }: { user: UserResult; isMe: boolean; note?: string }) {
   const name = user.displayName || user.username
   const follow = useFollow(user.id, user.following)
   const followers = user.followersCount === null ? null : Math.max(0, user.followersCount + Number(follow.following) - Number(user.following))
@@ -57,7 +59,11 @@ export function UserResultCard({ user, isMe }: { user: UserResult; isMe: boolean
           </button>
         )}
       </div>
-      {followers !== null && <p className="text-xs leading-[1.4] text-fg-placeholder">{followersLabel(followers)}</p>}
+      {note ? (
+        <p className="text-xs leading-[1.4] text-fg-placeholder">{note}</p>
+      ) : (
+        followers !== null && <p className="text-xs leading-[1.4] text-fg-placeholder">{followersLabel(followers)}</p>
+      )}
     </li>
   )
 }
@@ -78,8 +84,18 @@ function CardSkeletons() {
  * propietario, 2026-11-15); en móvil no se muestra (Figma). Los estados inicial, cargando, vacío y
  * error no están en Figma (textos propios, como en Música).
  */
-export function UserSearchResults({ state, onRetry }: { state: UserSearchState; onRetry: () => void }) {
+export function UserSearchResults({
+  state,
+  onRetry,
+  suggestions,
+}: {
+  state: UserSearchState
+  onRetry: () => void
+  /** Sin consulta: personas recomendadas (GET /users/suggestions, 2026-12-04; no está en Figma). */
+  suggestions: LoadState<UserSuggestion[]>
+}) {
   const { user } = useAuth()
+  const people = state.status === 'idle' && suggestions.status === 'ready' ? suggestions.data : []
   return (
     <div className="flex w-full flex-col gap-6 xl:flex-row xl:items-start xl:gap-12">
       <section
@@ -89,14 +105,33 @@ export function UserSearchResults({ state, onRetry }: { state: UserSearchState; 
       >
         <div className="flex w-full items-center justify-between leading-[1.4] whitespace-nowrap">
           <h2 id="user-results-title" className="text-lg font-semibold text-fg">
-            Personas con tu misma sintonía
+            {people.length > 0 ? 'Personas recomendadas' : 'Personas con tu misma sintonía'}
           </h2>
           {state.status === 'ready' && state.users.length > 0 && (
             <p className="text-xs text-fg-placeholder">{state.users.length === 1 ? '1 resultado' : `${state.users.length} resultados`}</p>
           )}
         </div>
 
-        {state.status === 'idle' && <p className="text-sm leading-[1.4] text-fg-muted">Busca personas por su nombre o @usuario.</p>}
+        {state.status === 'idle' && suggestions.status === 'loading' && (
+          <ul className="flex w-full flex-col gap-3">
+            <CardSkeletons />
+          </ul>
+        )}
+        {people.length > 0 && (
+          <ul className="flex w-full flex-col gap-3">
+            {people.map((person) => (
+              <UserResultCard
+                key={person.id}
+                isMe={person.id === user?.id}
+                note={person.reason.text}
+                user={{ id: person.id, username: person.username, displayName: person.display_name, avatarUrl: person.avatar_url, followersCount: null, following: false }}
+              />
+            ))}
+          </ul>
+        )}
+        {state.status === 'idle' && people.length === 0 && suggestions.status !== 'loading' && (
+          <p className="text-sm leading-[1.4] text-fg-muted">Busca personas por su nombre o @usuario.</p>
+        )}
 
         {state.status === 'loading' && (
           <>

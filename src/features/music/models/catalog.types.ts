@@ -15,6 +15,9 @@ export interface TrackSummary {
   artist_name: string
   /** Solo viene si la canción tiene álbum en el catálogo (omitempty). */
   album_title?: string
+  /** UUID local del álbum y del artista (domain.Track); null en las canciones del CSV sin enlazar. */
+  album_id?: string | null
+  artist_id?: string | null
   /** Portada del álbum (commit 9e0794d); null si el backend aún no la conoce. */
   album_image_url: string | null
   /** Foto del artista principal (commit 9e0794d); null si aún no se conoce. */

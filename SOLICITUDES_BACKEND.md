@@ -136,6 +136,13 @@ Sin solicitudes abiertas. HOME-01, HOME-02, HOME-04 y HOME-05 se resolvieron en 
 
 SEARCH-01 a SEARCH-04 se resolvieron en el backend (2026-11-17). Desde el 2026-11-28 el frontend también usa `GET /users/search` (pestaña Usuarios) y `ratings` en cada resultado (`FrontEnd/implementacion.md` §6.9). Pendiente en el frontend: la discografía del artista con `/music/artists/{id}/tracks` y `/albums`.
 
+### HOME-07 · Ids de álbum y artista en las recomendaciones
+- **Estado:** Pendiente · **Responsable:** Backend · **Bloqueante:** no.
+- **Qué pasa:** el Buscador vacío muestra recomendaciones con la forma de una búsqueda: canciones, álbumes y artistas sacados de `GET /home` (decisión del propietario, 2026-12-04). Los elementos de `/home` no traen `album_id` ni `artist_id`, aunque `domain.Track` los tiene, así que no se pueden enlazar el álbum ni el artista de cada canción.
+- **Qué se pide:** incluir `album_id` y `artist_id` (UUID o null) en cada elemento de `GET /api/v1/home`, igual que en `GET /music/tracks/{id}`. Es un cambio aditivo.
+- **Alternativa en el frontend (implementada, TEMPORAL):** se pide `GET /music/tracks/{id}` de las primeras 12 canciones recomendadas, en paralelo, solo para esos dos ids (`search/services/searchService.ts`, `getRecommendedResults`).
+- **Impacto en el frontend:** cuando exista, se quitan esas peticiones.
+
 ### SEARCH-05 · Número de seguidores en la búsqueda de usuarios
 - **Estado:** Pendiente · **Responsable:** Backend · **Bloqueante:** no.
 - **Qué pasa:** la tarjeta de usuario del Buscador (Figma 14296:9131) muestra "N seguidores". `GET /users/search` devuelve `id`, `username`, `display_name`, `avatar_url` y `followed_by_me`, pero no ese número.
@@ -428,3 +435,4 @@ Decisión del propietario (2026-11-15): **mi perfil** (`/perfil`) sin bio. Despu
 | 2026-12-01 | PREF-01 se vuelve prioritaria (subetapa 1.3.5): el frontend guarda la frecuencia en el navegador mientras tanto. |
 | 2026-12-02 | Nueva: USER-05 (eliminar la cuenta con `DELETE /users/me` y contraseña; se borra todo lo del usuario). El frontend ya tiene la interfaz en Configuración · Privacidad. |
 | 2026-12-04 | CAT-01 resuelta para lo que necesitaban las fichas: el frontend dejó la cascada y usa `GET /music/artists/{id}/albums|tracks` y el completado de `GET /music/albums/{id}`. La sincronización completa del catálogo sigue fuera de alcance, como indicó el backend. |
+| 2026-12-04 | Nueva: HOME-07 (`album_id` y `artist_id` en `GET /home`). Mientras tanto, el Buscador vacío pide el detalle de 12 canciones. |

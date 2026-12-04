@@ -1,6 +1,8 @@
 import { ApiError } from '../../../shared/api/httpClient'
 import { authService } from '../../auth/services/authService'
+import { homeService } from '../../home/services/homeService'
 import { musicApi } from '../../music/infrastructure/musicApi'
+import { catalogService } from '../../music/services/catalogService'
 import type { Album, Artist, TrackSummary } from '../../music/models/catalog.types'
 import type {
   AlbumResult,
@@ -129,6 +131,12 @@ function toSuggestions(results: SearchResults): Suggestion[] {
   return scored.slice(0, SUGGESTION_COUNT).map(({ item }) => item)
 }
 
+/** Recomendaciones del Buscador vacío: canciones de /home y, de ellas, hasta 6 álbumes y artistas. */
+const RECOMMENDED_TRACKS = 30
+const RECOMMENDED_GROUP = 6
+/** Canciones cuyo detalle se pide para enlazar álbumes y artistas (TEMPORAL hasta HOME-07). */
+const RECOMMENDED_LOOKUPS = 12
+
 /** Casos de uso del Buscador. */
 export const searchService = {
   /**
@@ -161,4 +169,42 @@ export const searchService = {
     return toSuggestions(await searchService.search(query, signal, SUGGESTION_LIMITS))
   },
 
+  /**
+   * Buscador vacío (decisión del propietario, 2026-12-04): las recomendaciones de GET /home con la
+   * forma de una búsqueda. Canciones tal cual; álbumes y artistas, los de esas canciones (únicos,
+   * hasta RECOMMENDED_GROUP). /home no trae la calificación de álbumes ni artistas: van sin estrella.
+   */
+  async getRecommendedResults(signal?: AbortSignal): Promise<SearchResults> {
+    const tracks = await homeService.getRecommendations(RECOMMENDED_TRACKS, signal)
+    // TEMPORAL hasta HOME-07: /home no envía album_id ni artist_id; se leen del detalle de las
+    // primeras canciones (GET /music/tracks/{id}, en paralelo). Si una falla, se omite.
+    const details = await Promise.allSettled(
+      tracks.slice(0, RECOMMENDED_LOOKUPS).map((track) => catalogService.getTrack(track.spotify_id, signal)),
+    )
+    for (const [index, result] of details.entries()) {
+      if (result.status !== 'fulfilled') continue
+      const { album_id, artist_id } = result.value
+      tracks[index] = { ...tracks[index], album_id: tracks[index].album_id ?? album_id, artist_id: tracks[index].artist_id ?? artist_id }
+    }
+    const albums = new Map<string, AlbumResult>()
+    const artists = new Map<string, ArtistResult>()
+    for (const track of tracks) {
+      if (track.album_id && track.album_title && albums.size < RECOMMENDED_GROUP && !albums.has(track.album_id)) {
+        albums.set(track.album_id, {
+          id: track.album_id,
+          spotifyId: '',
+          title: track.album_title,
+          artist: track.artist_name,
+          year: track.year,
+          kind: 'Álbum',
+          imageUrl: track.album_image_url,
+          rating: null,
+        })
+      }
+      if (track.artist_id && artists.size < RECOMMENDED_GROUP && !artists.has(track.artist_id)) {
+        artists.set(track.artist_id, { id: track.artist_id, name: track.artist_name, genre: track.genre, imageUrl: track.artist_image_url, rating: null })
+      }
+    }
+    return { query: '', songs: tracks.map(toSongResult), albums: [...albums.values()], artists: [...artists.values()] }
+  },
 }
