@@ -1,6 +1,7 @@
 import play12Icon from '../../assets/icons/play-12.svg'
 import play14Icon from '../../assets/icons/play-14.svg'
 import { Link } from 'react-router'
+import { prefetchImage } from '../hooks/useImagePreload'
 import { MaskIcon } from './MaskIcon'
 
 interface MusicCardProps {
@@ -58,6 +59,9 @@ export function MusicCard({ title, artist, kind, imageUrl, to, onPlay }: MusicCa
         {to ? (
           <Link
             to={to}
+            onMouseEnter={() => prefetchImage(imageUrl)}
+            onFocus={() => prefetchImage(imageUrl)}
+            onTouchStart={() => prefetchImage(imageUrl)}
             className="rounded after:absolute after:inset-0 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-fg"
           >
             {title}

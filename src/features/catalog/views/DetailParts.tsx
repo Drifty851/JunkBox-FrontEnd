@@ -94,7 +94,7 @@ export function MusicHero({ kind, title, subtitle, meta, imageUrl, backdropUrl, 
     <section aria-label={`${kind.toLowerCase()} ${title}`} className="flex w-full flex-col overflow-hidden rounded-lg bg-surface-input-disabled">
       <div aria-hidden="true" className="relative h-[171px] w-full overflow-hidden md:h-[304px]">
         {backdrop !== null && (
-          <img src={backdrop} alt="" className="absolute inset-0 size-full scale-110 object-cover opacity-16 blur-[20px]" />
+          <img src={backdrop} alt="" className="absolute inset-0 size-full scale-110 object-cover opacity-45 blur-[20px] dark:opacity-16" />
         )}
       </div>
       <div className="flex w-full items-center gap-4 p-4 md:gap-8 md:p-8">

@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react'
 import { Link } from 'react-router'
+import { prefetchImage } from '../hooks/useImagePreload'
 import { cn } from '../utils/cn'
 
 interface MusicRowProps {
@@ -35,6 +36,9 @@ export function MusicRow({ title, subtitle, imageUrl, shape = 'square', rating, 
         {to ? (
           <Link
             to={to}
+            onMouseEnter={() => prefetchImage(imageUrl)}
+            onFocus={() => prefetchImage(imageUrl)}
+            onTouchStart={() => prefetchImage(imageUrl)}
             className="truncate rounded text-sm font-semibold text-fg after:absolute after:inset-0 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-fg"
           >
             {title}

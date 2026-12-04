@@ -1,4 +1,5 @@
 import { Link, useParams } from 'react-router'
+import { useImagePreload } from '../../../shared/hooks/useImagePreload'
 import { MusicRow } from '../../../shared/ui/MusicRow'
 import { ratingStars } from '../../../shared/utils/formatRating'
 import { formatDuration } from '../../../shared/utils/formatTime'
@@ -37,8 +38,10 @@ export function SongPage() {
   const [discography] = useLoad(data?.artist && !data.album ? data.artist.id : null, loadDiscography)
   const [reviews] = useLoad(data ? reviewsKey('song', data.track.spotify_id) : null, loadReviews)
   const [myRating] = useLoad(data ? reviewsKey('song', data.track.spotify_id) : null, loadMyRating)
+  // La ficha espera su portada para no mostrar la cabecera en gris (2026-12-04).
+  const coverReady = useImagePreload(data ? (data.track.album_image_url ?? data.album?.image_url ?? null) : null)
 
-  if (state.status === 'loading' || state.status === 'idle') {
+  if (state.status === 'loading' || state.status === 'idle' || (state.status === 'ready' && !coverReady)) {
     return (
       <DetailLayout>
         <DetailSkeleton />

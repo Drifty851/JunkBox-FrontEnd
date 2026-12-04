@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { Link, useParams } from 'react-router'
+import { useImagePreload } from '../../../shared/hooks/useImagePreload'
 import { MusicRow } from '../../../shared/ui/MusicRow'
 import { PlayButton } from '../../../shared/ui/PlayButton'
 import { usePlayer } from '../../player/controllers/playerContext'
@@ -40,9 +41,11 @@ export function AlbumPage() {
   const data = state.status === 'ready' ? state.data : null
   const [reviews] = useLoad(data ? reviewsKey('album', data.album.id) : null, loadReviews)
   const [myRating] = useLoad(data ? reviewsKey('album', data.album.id) : null, loadMyRating)
+  // La ficha espera su portada para no mostrar la cabecera en gris (2026-12-04).
+  const coverReady = useImagePreload(data ? data.album.image_url : null)
   const [expanded, setExpanded] = useState(false)
 
-  if (state.status === 'loading' || state.status === 'idle') {
+  if (state.status === 'loading' || state.status === 'idle' || (state.status === 'ready' && !coverReady)) {
     return (
       <DetailLayout>
         <DetailSkeleton />

@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { useParams } from 'react-router'
+import { useImagePreload } from '../../../shared/hooks/useImagePreload'
 import { MusicRow } from '../../../shared/ui/MusicRow'
 import { ratingStars } from '../../../shared/utils/formatRating'
 import { PlayButton } from '../../../shared/ui/PlayButton'
@@ -41,8 +42,10 @@ export function ArtistPage() {
   const [reviews] = useLoad(artist ? reviewsKey('artist', artist.id) : null, loadReviews)
   const [myRating] = useLoad(artist ? reviewsKey('artist', artist.id) : null, loadMyRating)
   const [expanded, setExpanded] = useState(false)
+  // La ficha espera la foto del artista para no mostrar la cabecera en gris (2026-12-04).
+  const coverReady = useImagePreload(artist ? artist.image_url : null)
 
-  if (state.status === 'loading' || state.status === 'idle' || artist === null) {
+  if (state.status === 'loading' || state.status === 'idle' || artist === null || !coverReady) {
     return (
       <DetailLayout>
         {state.status === 'error' ? (
