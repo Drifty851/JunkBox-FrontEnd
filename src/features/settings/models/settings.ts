@@ -49,3 +49,10 @@ export function validateProfile(values: ProfileFormValues): FieldErrors<ProfileF
   }
   return errors
 }
+
+/**
+ * Eliminar la cuenta (decisión del propietario, 2026-12-02): la interfaz está completa, pero el
+ * backend aún no tiene DELETE /users/me (USER-05). Mientras sea false no se llama al servidor y al
+ * confirmar se avisa que está pendiente. Cuando exista el endpoint, basta con ponerlo en true.
+ */
+export const ACCOUNT_DELETION_AVAILABLE = false

@@ -119,6 +119,11 @@ export const authService = {
     return response.message
   },
 
+  /** Elimina la cuenta del usuario actual (USER-05). El controlador cierra la sesión al terminar. */
+  async deleteAccount(password: string): Promise<void> {
+    await authService.withAccessToken((token) => authApi.deleteAccount(password, token))
+  },
+
   /** POST /auth/logout es idempotente. La sesión local se borra aunque la llamada falle. */
   async logout(): Promise<void> {
     const stored = sessionStorageAdapter.read()

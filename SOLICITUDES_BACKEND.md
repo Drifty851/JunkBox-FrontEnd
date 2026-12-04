@@ -181,6 +181,21 @@ SEARCH-01 a SEARCH-04 se resolvieron en el backend (2026-11-17). Desde el 2026-1
 - **Alternativa en el frontend (implementada):** el perfil propio y las listas propias se piden por id, así que la persona sí ve sus datos. Para los demás, el perfil de esa cuenta muestra "No encontramos a @usuario".
 - **Impacto en el frontend:** ninguno si se corrige el dato.
 
+### USER-05 · Eliminar la cuenta
+- **Estado:** Pendiente · **Responsable:** Backend · **Bloqueante:** no.
+- **Qué pasa:** la Política de Privacidad promete el derecho de Cancelación (borrar los datos del usuario), pero no hay forma de eliminar una cuenta. Configuración · Privacidad ya tiene el bloque "Eliminar cuenta", que pide la contraseña actual para confirmar (decisión del propietario, 2026-12-02).
+- **Qué se pide:** `DELETE /api/v1/users/me` con Bearer y cuerpo `{ "password": "…" }` → `204` sin cuerpo.
+  - Verificar la contraseña antes de borrar.
+  - Borrar al usuario y **todo lo suyo** (decisión del propietario): reseñas, calificaciones, comentarios, Me gusta y seguimientos en los dos sentidos. Las respuestas de otros a sus comentarios se tratan como ya hace el borrado de comentarios.
+  - Recalcular los promedios y contadores afectados (calificaciones, Me gusta, comentarios, seguidores).
+  - Revocar todos sus refresh tokens y dejar libres el correo y el username.
+- **Errores:**
+  - `400` si falta `password`.
+  - `403` "contraseña incorrecta". No `401`: el frontend trata el 401 como sesión expirada y la cerraría.
+  - `401` sin sesión.
+- **Alternativa en el frontend (implementada):** la sección y la ventana de confirmación están completas, pero `ACCOUNT_DELETION_AVAILABLE = false` (`FrontEnd/src/features/settings/models/settings.ts`): al confirmar se avisa "Pendiente del backend" y no se borra nada.
+- **Impacto en el frontend:** cuando exista, poner `ACCOUNT_DELETION_AVAILABLE = true`. La llamada ya está en `auth/infrastructure/authApi.ts` (`deleteAccount`); al terminar se cierra la sesión y se vuelve a la landing.
+
 ### PREF-01 · Frecuencia de recomendaciones
 - **Estado:** Pendiente · **Responsable:** Backend y Producto · **Bloqueante:** no.
 - **Qué pasa:** Configuración tiene "Frecuencia de recomendaciones" (Semanal por defecto, Cada 3 días, Diario, Nunca). No hay dónde guardarla.
@@ -411,3 +426,4 @@ Decisión del propietario (2026-11-15): **mi perfil** (`/perfil`) sin bio. Despu
 | 2026-11-28 | Nueva: SEARCH-05 (`followers_count` en `GET /users/search`). Mientras tanto, el frontend pide el perfil de cada resultado. |
 | 2026-12-01 | Comentarios: el frontend ya usa `GET/POST /reviews/{id}/comments`, `GET /comments/{id}/replies` y `PUT/DELETE /comments/{id}` (hilos de 2 niveles con "@usuario"). |
 | 2026-12-01 | PREF-01 se vuelve prioritaria (subetapa 1.3.5): el frontend guarda la frecuencia en el navegador mientras tanto. |
+| 2026-12-02 | Nueva: USER-05 (eliminar la cuenta con `DELETE /users/me` y contraseña; se borra todo lo del usuario). El frontend ya tiene la interfaz en Configuración · Privacidad. |

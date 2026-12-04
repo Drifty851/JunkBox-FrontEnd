@@ -42,6 +42,14 @@ export const authApi = {
   },
 
   /** POST /auth/logout (Bearer) → 200 { message } (idempotente). */
+  /**
+   * DELETE /users/me { password } → 204. Solicitud USER-05 (aún no existe en el backend): borra la
+   * cuenta y todo lo que publicó. 403 si la contraseña no es correcta.
+   */
+  deleteAccount(password: string, accessToken: string): Promise<unknown> {
+    return request<unknown>('/users/me', { method: 'DELETE', body: { password }, accessToken })
+  },
+
   logout(accessToken: string, body: LogoutRequest): Promise<{ message: string }> {
     return request<{ message: string }>('/auth/logout', { method: 'POST', body, accessToken })
   },

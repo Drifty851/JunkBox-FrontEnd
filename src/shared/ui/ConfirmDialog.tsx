@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef } from 'react'
+import { useEffect, useId, useRef, type ReactNode } from 'react'
 import { SecondaryButton } from './SecondaryButton'
 
 interface ConfirmDialogProps {
@@ -9,6 +9,10 @@ interface ConfirmDialogProps {
   confirmLabel: string
   onConfirm: () => void
   onCancel: () => void
+  /** Contenido extra entre el texto y los botones (por ejemplo, pedir la contraseña). */
+  children?: ReactNode
+  /** Desactiva el botón de confirmar (por ejemplo, mientras falte la contraseña o se esté enviando). */
+  confirmDisabled?: boolean
 }
 
 /**
@@ -18,10 +22,10 @@ interface ConfirmDialogProps {
  * "Cancelar" (SecondaryButton) y el botón de confirmar en color de acción, de 44 de alto.
  *
  * Usa `<dialog>` con showModal(): queda por encima de todo, bloquea el resto de la página y Escape
- * lo cierra. El foco empieza en "Cancelar" para que Enter no borre por accidente. Pulsar fuera
- * del recuadro también cancela.
+ * lo cierra. El foco empieza en el primer elemento: "Cancelar" o, si hay `children`, su campo.
+ * Pulsar fuera del recuadro también cancela.
  */
-export function ConfirmDialog({ open, title, description, confirmLabel, onConfirm, onCancel }: ConfirmDialogProps) {
+export function ConfirmDialog({ open, title, description, confirmLabel, onConfirm, onCancel, children, confirmDisabled = false }: ConfirmDialogProps) {
   const ref = useRef<HTMLDialogElement>(null)
   const titleId = useId()
   const descriptionId = useId()
@@ -62,13 +66,15 @@ export function ConfirmDialog({ open, title, description, confirmLabel, onConfir
             {description}
           </p>
         </div>
+        {children}
         <div className="flex justify-end gap-3">
           {/* Primer elemento con foco: showModal() lo enfoca al abrir. */}
           <SecondaryButton label="Cancelar" onClick={onCancel} />
           <button
             type="button"
             onClick={onConfirm}
-            className="flex h-11 shrink-0 cursor-pointer items-center justify-center rounded-lg bg-action px-4 text-sm leading-[1.4] font-semibold whitespace-nowrap text-on-action hover:opacity-90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-fg"
+            disabled={confirmDisabled}
+            className="flex h-11 shrink-0 cursor-pointer items-center justify-center rounded-lg bg-action px-4 text-sm leading-[1.4] font-semibold whitespace-nowrap text-on-action hover:opacity-90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-fg disabled:cursor-not-allowed disabled:opacity-50"
           >
             {confirmLabel}
           </button>

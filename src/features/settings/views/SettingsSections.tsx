@@ -26,24 +26,40 @@ export function PendingNote({ children }: { children: ReactNode }) {
   return <p className="text-xs leading-[1.4] text-fg-placeholder">{children}</p>
 }
 
-const NAV_ITEMS = ['Cuenta y música', 'Perfil público', 'Privacidad', 'Ayuda'] as const
+/** Secciones de Configuración. "Perfil público" y "Ayuda" siguen sin diseño ni contenido. */
+export type SettingsSectionKey = 'cuenta' | 'privacidad'
+const NAV_ITEMS: readonly { label: string; key: SettingsSectionKey | null }[] = [
+  { label: 'Cuenta y música', key: 'cuenta' },
+  { label: 'Perfil público', key: null },
+  { label: 'Privacidad', key: 'privacidad' },
+  { label: 'Ayuda', key: null },
+]
 
 /**
- * SettingsNavigation (Figma 14296:15752, solo escritorio). Solo "Cuenta y música" tiene diseño:
- * las demás secciones se muestran deshabilitadas (decisión del propietario, 2026-11-13).
+ * SettingsNavigation (Figma 14296:15752, solo escritorio). "Cuenta y música" tiene diseño de Figma;
+ * "Privacidad" (2026-12-02) es diseño propio con "Eliminar cuenta". Las demás siguen deshabilitadas.
  */
-export function SettingsNav({ onLogout }: { onLogout: () => void }) {
+export function SettingsNav({ active, onSelect, onLogout }: { active: SettingsSectionKey; onSelect: (key: SettingsSectionKey) => void; onLogout: () => void }) {
   return (
     <nav aria-label="Secciones de configuración" className="hidden w-48 shrink-0 flex-col gap-2 md:flex">
-      {NAV_ITEMS.map((label, index) =>
-        index === 0 ? (
-          <span key={label} aria-current="page" className="flex h-11 items-start rounded-lg bg-surface-input-disabled p-3 text-sm leading-[1.4] font-semibold text-fg">
-            {label}
-          </span>
-        ) : (
+      {NAV_ITEMS.map(({ label, key }) =>
+        key === null ? (
           <span key={label} aria-disabled="true" className="flex h-11 items-start rounded-lg p-3 text-sm leading-[1.4] text-fg-placeholder">
             {label}
           </span>
+        ) : (
+          <button
+            key={label}
+            type="button"
+            aria-current={key === active ? 'page' : undefined}
+            onClick={() => onSelect(key)}
+            className={cn(
+              'flex h-11 cursor-pointer items-start rounded-lg p-3 text-left text-sm leading-[1.4] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-fg',
+              key === active ? 'bg-surface-input-disabled font-semibold text-fg' : 'text-fg-muted hover:text-fg',
+            )}
+          >
+            {label}
+          </button>
         ),
       )}
       <button
