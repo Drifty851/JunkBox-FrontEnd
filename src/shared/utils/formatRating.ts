@@ -7,3 +7,11 @@ export function formatRating(value: number): string {
 export function formatCount(value: number): string {
   return value.toLocaleString('es-ES', { useGrouping: 'always' })
 }
+
+/**
+ * Estrella de las filas de listas ("★ 4,6", glifo de Figma · MusicRow.rating) o null si el elemento
+ * no tiene calificaciones. Acepta cualquier resumen con `average` (Buscador y Fichas).
+ */
+export function ratingStars(ratings: { average: number | null } | null | undefined): string | null {
+  return ratings && ratings.average !== null ? `★ ${formatRating(ratings.average)}` : null
+}

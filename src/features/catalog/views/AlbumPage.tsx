@@ -3,17 +3,10 @@ import { Link, useParams } from 'react-router'
 import { MusicRow } from '../../../shared/ui/MusicRow'
 import { PlayButton } from '../../../shared/ui/PlayButton'
 import { usePlayer } from '../../player/controllers/playerContext'
+import { ratingStars } from '../../../shared/utils/formatRating'
 import { formatDuration, formatMinutes } from '../../../shared/utils/formatTime'
 import { isAlbumIncomplete } from '../../music/services/catalogService'
-import {
-  discographyKey,
-  loadAlbum,
-  loadDiscography,
-  loadFilledAlbum,
-  loadReviews,
-  loadMyRating,
-  reviewsKey,
-} from '../controllers/catalogLoaders'
+import { loadAlbum, loadMyRating, loadReviews, reviewsKey } from '../controllers/catalogLoaders'
 import { useLoad } from '../controllers/useLoad'
 import { writeReviewPath } from '../../reviews/models/writeReview'
 import { albumPath, artistPath, songPath, spotifyUrl } from '../models/catalogPaths'
@@ -35,8 +28,8 @@ const KIND: Record<string, string> = { album: 'ÁLBUM', single: 'SENCILLO', comp
 
 /**
  * Ficha de Álbum · Figma: móvil 14244:51705 / 14263:22986, escritorio 14244:51880 / 14263:23177.
- * Endpoints: GET /music/albums/{id}, /music/artists/{id}, GET /reviews y la cascada: completa las
- * canciones del álbum (catalogService.fillAlbum) y la discografía del artista, que el backend guarda.
+ * Endpoints: GET /music/albums/{id} (el backend completa sus canciones y cada una trae su
+ * calificación, 2026-12-04), /music/artists/{id} y GET /reviews. Ya no usa la cascada del navegador.
  * Escritorio: AlbumStats de 360 (comunidad + pistas) y AlbumReviews a la derecha (separación 40).
  * Móvil: comunidad, reseñas y pistas, en ese orden (Figma).
  */
@@ -45,9 +38,6 @@ export function AlbumPage() {
   const { id = '' } = useParams()
   const [state, retry] = useLoad(id, loadAlbum)
   const data = state.status === 'ready' ? state.data : null
-  const [filled] = useLoad(data ? data.album.id : null, loadFilledAlbum)
-  // La cascada del artista se lanza para guardar su discografía; esta ficha no la muestra.
-  useLoad(data?.artist ? discographyKey({ id: data.artist.id, name: data.artist.name }) : null, loadDiscography)
   const [reviews] = useLoad(data ? reviewsKey('album', data.album.id) : null, loadReviews)
   const [myRating] = useLoad(data ? reviewsKey('album', data.album.id) : null, loadMyRating)
   const [expanded, setExpanded] = useState(false)
@@ -67,8 +57,7 @@ export function AlbumPage() {
     )
   }
 
-  const { artist } = state.data
-  const album = filled.status === 'ready' ? filled.data : state.data.album
+  const { artist, album } = state.data
   const complete = !isAlbumIncomplete(album)
   const totalMs = album.tracks.reduce((sum, track) => sum + (track.duration_ms ?? 0), 0)
   const meta = [
@@ -148,10 +137,7 @@ export function AlbumPage() {
               )
             }
           />
-          {filled.status === 'loading' && (
-            <p className="text-xs leading-[1.4] text-fg-placeholder">Buscando las canciones del álbum…</p>
-          )}
-          {album.tracks.length === 0 && filled.status !== 'loading' ? (
+          {album.tracks.length === 0 ? (
             <p className="text-sm leading-[1.4] text-fg-muted">Todavía no tenemos las canciones de este álbum.</p>
           ) : (
             <ul className="w-full">
@@ -162,13 +148,14 @@ export function AlbumPage() {
                     subtitle={[track.artist_name, track.duration_ms ? formatDuration(track.duration_ms) : null].filter(Boolean).join(' · ')}
                     imageUrl={album.image_url}
                     to={songPath(track.spotify_id)}
+                    rating={ratingStars(track.ratings)}
                     action={<PlayButton label={`Reproducir ${track.track_name}`} onPlay={() => play(track.spotify_id)} />}
                   />
                 </li>
               ))}
             </ul>
           )}
-          {!complete && filled.status === 'ready' && album.total_tracks !== null && (
+          {!complete && album.total_tracks !== null && (
             <p className="text-xs leading-[1.4] text-fg-placeholder">
               Tenemos {album.tracks.length} de {album.total_tracks} canciones de este álbum.
             </p>

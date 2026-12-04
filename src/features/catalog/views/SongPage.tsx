@@ -1,15 +1,9 @@
 import { Link, useParams } from 'react-router'
 import { MusicRow } from '../../../shared/ui/MusicRow'
+import { ratingStars } from '../../../shared/utils/formatRating'
 import { formatDuration } from '../../../shared/utils/formatTime'
 import { catalogService } from '../../music/services/catalogService'
-import {
-  discographyKey,
-  loadDiscography,
-  loadReviews,
-  loadSong,
-  loadMyRating,
-  reviewsKey,
-} from '../controllers/catalogLoaders'
+import { loadDiscography, loadMyRating, loadReviews, loadSong, reviewsKey } from '../controllers/catalogLoaders'
 import { useLoad } from '../controllers/useLoad'
 import { usePlayer } from '../../player/controllers/playerContext'
 import { writeReviewPath } from '../../reviews/models/writeReview'
@@ -29,8 +23,8 @@ import { ReviewsSection } from './ReviewsSection'
 /**
  * Ficha de Canción · Figma: móvil 14244:51392 (claro) / 14263:22646 (oscuro),
  * escritorio 14244:51550 (claro) / 14263:22818 (oscuro).
- * Endpoints: GET /music/tracks/{id}, /music/artists/{id}, /music/albums/{id}, GET /reviews y la
- * cascada del artista (catalogService.hydrateArtist), que guarda su discografía en la base.
+ * Endpoints: GET /music/tracks/{id}, /music/artists/{id}, /music/albums/{id} y GET /reviews. Si la
+ * canción no trae álbum (las del CSV), se busca su sencillo en GET /music/artists/{id}/albums.
  * Escritorio: SongStats de 424 a la izquierda y RecentReviews a la derecha (separación 48).
  */
 export function SongPage() {
@@ -39,8 +33,8 @@ export function SongPage() {
   const [state, retry] = useLoad(id, loadSong)
   const data = state.status === 'ready' ? state.data : null
 
-  const artistRef = data?.artist ? { id: data.artist.id, name: data.artist.name } : null
-  const [discography] = useLoad(artistRef ? discographyKey(artistRef) : null, loadDiscography)
+  // Solo para canciones sin álbum enlazado: su sencillo entre los lanzamientos del artista.
+  const [discography] = useLoad(data?.artist && !data.album ? data.artist.id : null, loadDiscography)
   const [reviews] = useLoad(data ? reviewsKey('song', data.track.spotify_id) : null, loadReviews)
   const [myRating] = useLoad(data ? reviewsKey('song', data.track.spotify_id) : null, loadMyRating)
 
@@ -60,7 +54,7 @@ export function SongPage() {
   }
 
   const { track, artist } = state.data
-  // Canciones del CSV sin álbum enlazado: se busca en la discografía de la cascada.
+  // Canciones del CSV sin álbum enlazado: su sencillo entre los lanzamientos del artista.
   const album =
     state.data.album ??
     catalogService.findAlbumForTrack(track, discography.status === 'ready' ? discography.data : null)
@@ -138,6 +132,7 @@ export function SongPage() {
                     subtitle={[album.album_type === 'single' ? 'Sencillo' : 'Álbum', album.release_year].filter(Boolean).join(' · ')}
                     imageUrl={album.image_url}
                     to={albumPath(album.id)}
+                    rating={ratingStars(album.ratings)}
                   />
                 </li>
               )}
@@ -149,6 +144,7 @@ export function SongPage() {
                     imageUrl={artist.image_url ?? track.artist_image_url}
                     shape="circle"
                     to={artistPath(artist.id)}
+                    rating={ratingStars(artist.ratings)}
                   />
                 </li>
               )}

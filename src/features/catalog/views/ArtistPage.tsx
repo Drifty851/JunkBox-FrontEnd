@@ -1,9 +1,10 @@
 import { useState } from 'react'
 import { useParams } from 'react-router'
 import { MusicRow } from '../../../shared/ui/MusicRow'
+import { ratingStars } from '../../../shared/utils/formatRating'
 import { PlayButton } from '../../../shared/ui/PlayButton'
 import { usePlayer } from '../../player/controllers/playerContext'
-import { discographyKey, loadArtist, loadDiscography, loadMyRating, loadReviews, reviewsKey } from '../controllers/catalogLoaders'
+import { loadArtist, loadDiscography, loadMyRating, loadReviews, reviewsKey } from '../controllers/catalogLoaders'
 import { useLoad } from '../controllers/useLoad'
 import { writeReviewPath } from '../../reviews/models/writeReview'
 import { albumPath, artistPath, songPath, spotifyUrl } from '../models/catalogPaths'
@@ -26,8 +27,8 @@ const KIND: Record<string, string> = { album: 'Álbum', single: 'Sencillo', comp
 
 /**
  * Ficha de Artista · Figma: móvil 14244:52049 / 14263:23361, escritorio 14244:52191 / 14263:23515.
- * Endpoints: GET /music/artists/{id}, GET /reviews y la cascada del artista (álbumes con carátula y
- * sus canciones, que el backend guarda en la base).
+ * Endpoints: GET /music/artists/{id}, /albums y /tracks (discografía con la calificación de cada
+ * elemento, 2026-12-04; sustituye a la cascada del navegador) y GET /reviews.
  * Escritorio: ArtistStats 360 · ArtistReviews · ArtistDiscography 272 (separación 40).
  * Ubicación y oyentes de Figma no existen en el backend (ART-01): se muestran géneros y discografía.
  */
@@ -36,7 +37,7 @@ export function ArtistPage() {
   const { id = '' } = useParams()
   const [state, retry] = useLoad(id, loadArtist)
   const artist = state.status === 'ready' ? state.data : null
-  const [discography] = useLoad(artist ? discographyKey({ id: artist.id, name: artist.name }) : null, loadDiscography)
+  const [discography] = useLoad(artist ? artist.id : null, loadDiscography)
   const [reviews] = useLoad(artist ? reviewsKey('artist', artist.id) : null, loadReviews)
   const [myRating] = useLoad(artist ? reviewsKey('artist', artist.id) : null, loadMyRating)
   const [expanded, setExpanded] = useState(false)
@@ -55,7 +56,7 @@ export function ArtistPage() {
 
   const disco = discography.status === 'ready' ? discography.data : null
   const albums = disco?.albums ?? []
-  const tracks = disco?.topTracks ?? []
+  const tracks = disco?.tracks ?? []
   const visibleAlbums = expanded ? albums : albums.slice(0, ALBUMS_PREVIEW)
   const visibleTracks = expanded ? tracks : tracks.slice(0, TRACKS_PREVIEW)
   // Artistas del CSV sin foto: el fondo difuminado usa la carátula más reciente.
@@ -124,6 +125,7 @@ export function ArtistPage() {
                     subtitle={[KIND[album.album_type] ?? 'Álbum', album.release_year].filter(Boolean).join(' · ')}
                     imageUrl={album.image_url}
                     to={albumPath(album.id)}
+                    rating={ratingStars(album.ratings)}
                   />
                 </li>
               ))}
@@ -134,6 +136,7 @@ export function ArtistPage() {
                     subtitle={['Canción', track.year].filter(Boolean).join(' · ')}
                     imageUrl={track.album_image_url}
                     to={songPath(track.spotify_id)}
+                    rating={ratingStars(track.ratings)}
                     action={<PlayButton label={`Reproducir ${track.track_name}`} onPlay={() => play(track.spotify_id)} />}
                   />
                 </li>

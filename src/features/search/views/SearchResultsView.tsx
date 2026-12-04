@@ -2,8 +2,8 @@ import { useState, type ReactNode } from 'react'
 import { MusicRow } from '../../../shared/ui/MusicRow'
 import { SecondaryButton } from '../../../shared/ui/SecondaryButton'
 import { StarRating } from '../../../shared/ui/StarRating'
-import { formatCount, formatRating } from '../../../shared/utils/formatRating'
-import type { AlbumRating, AlbumResult, ArtistResult, SearchResults, SongResult } from '../models/search.types'
+import { formatCount, formatRating, ratingStars } from '../../../shared/utils/formatRating'
+import type { AlbumResult, ArtistResult, SearchResults, SongResult } from '../models/search.types'
 import { PlayButton } from '../../../shared/ui/PlayButton'
 import { usePlayer } from '../../player/controllers/playerContext'
 import { albumPath, artistPath, songPath } from '../../catalog/models/catalogPaths'
@@ -13,7 +13,7 @@ import { Link } from 'react-router'
 const SONGS_PREVIEW = 5
 
 /** "★ 4,6" de Figma en cada fila; sin calificaciones, nada. */
-const stars = (rating: AlbumRating | null) => (rating && rating.average !== null ? `★ ${formatRating(rating.average)}` : null)
+const stars = ratingStars
 
 /**
  * Search results (Figma · 14244:50741 móvil / 14244:50854 escritorio).

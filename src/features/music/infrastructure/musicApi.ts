@@ -1,5 +1,5 @@
 import { request } from '../../../shared/api/httpClient'
-import type { AlbumDetail, ArtistDetail, SearchResponse, SearchType, TrackDetail } from '../models/catalog.types'
+import type { Album, AlbumDetail, ArtistDetail, SearchResponse, SearchType, TrackDetail, TrackSummary } from '../models/catalog.types'
 
 /**
  * Adaptador de los endpoints /api/v1/music/* del backend (router.go · handlers_music.go).
@@ -29,6 +29,24 @@ export const musicApi = {
   /** GET /music/artists/{id} (UUID o ID de Spotify) → 200 ArtistDetail · 401 · 404. */
   getArtist(id: string, accessToken: string, signal?: AbortSignal): Promise<ArtistDetail> {
     return request<ArtistDetail>(`/music/artists/${encodeURIComponent(id)}`, { accessToken, signal })
+  },
+
+  /**
+   * GET /music/artists/{id}/albums?limit= → 200 { count, results: Album[] }, del más reciente al
+   * más antiguo (SEARCH-02). El backend trae sus lanzamientos de Spotify cada 7 días.
+   */
+  async getArtistAlbums(id: string, limit: number, accessToken: string, signal?: AbortSignal): Promise<Album[]> {
+    const page = await request<{ count: number; results: Album[] }>(`/music/artists/${encodeURIComponent(id)}/albums?limit=${limit}`, { accessToken, signal })
+    return page.results
+  },
+
+  /**
+   * GET /music/artists/{id}/tracks?limit= → 200 { count, results: TrackSummary[] }, por popularidad
+   * (SEARCH-02). Si faltan, el backend las completa con las pistas de sus álbumes.
+   */
+  async getArtistTracks(id: string, limit: number, accessToken: string, signal?: AbortSignal): Promise<TrackSummary[]> {
+    const page = await request<{ count: number; results: TrackSummary[] }>(`/music/artists/${encodeURIComponent(id)}/tracks?limit=${limit}`, { accessToken, signal })
+    return page.results
   },
 
   /**

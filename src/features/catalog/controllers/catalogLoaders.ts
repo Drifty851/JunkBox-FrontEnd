@@ -47,22 +47,13 @@ export async function loadAlbum(id: string, signal: AbortSignal): Promise<AlbumD
   return { album, artist }
 }
 
-/** El álbum con sus canciones completadas por la cascada (CAT-01). `key` = id del álbum. */
-export async function loadFilledAlbum(id: string, signal: AbortSignal): Promise<AlbumDetail> {
-  return catalogService.fillAlbum(await catalogService.getAlbum(id, signal))
-}
-
 export function loadArtist(id: string, signal: AbortSignal): Promise<ArtistDetail> {
   return catalogService.getArtist(id, signal)
 }
 
-/** Clave de la cascada de un artista: necesita id y nombre. */
-export const discographyKey = (artist: { id: string; name: string }) => JSON.stringify([artist.id, artist.name])
-
-/** Cascada del artista (una vez por sesión; no se cancela al salir de la ficha). */
-export function loadDiscography(key: string): Promise<ArtistDiscography> {
-  const [id, name] = JSON.parse(key) as [string, string]
-  return catalogService.hydrateArtist({ id, name })
+/** Discografía del artista (GET /music/artists/{id}/albums y /tracks). `key` = id del artista. */
+export function loadDiscography(artistId: string, signal: AbortSignal): Promise<ArtistDiscography> {
+  return catalogService.getArtistDiscography(artistId, signal)
 }
 
 /** Clave de reseñas: "<tipo>:<id>". */

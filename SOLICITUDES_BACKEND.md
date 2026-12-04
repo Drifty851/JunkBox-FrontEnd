@@ -257,7 +257,7 @@ SEARCH-01 a SEARCH-04 se resolvieron en el backend (2026-11-17). Desde el 2026-1
 **Decisión del propietario (2026-11-06):** al abrir una canción, un álbum o un artista se recopila en cascada la información del artista, sus álbumes y las canciones de esos álbumes, para que queden guardados en la base y sus imágenes aparezcan en las fichas.
 
 ### CAT-01 · Sincronizar la discografía de un artista desde Spotify
-- **Estado:** Pendiente · **Responsable:** Backend · **Bloqueante:** no (hay alternativa parcial).
+- **Estado:** Resuelta para las fichas (2026-12-04) · **Responsable:** Backend · **Bloqueante:** no.
 - **Actualización 2026-11-19:** SEARCH-02 (commit `fc7c9d5`) cubre gran parte: álbumes y sencillos del artista (hasta 50, cada 7 días), canciones completadas con las de sus álbumes, pistas completas de cada álbum y la foto del artista en `GET /music/artists/{id}`. El backend deja fuera de alcance la sincronización completa del catálogo. Cuando el frontend pase la ficha de artista a esos endpoints y deje la cascada, se revisará si CAT-01 se puede cerrar.
 - **Qué pasa:** la única forma que tiene el frontend de traer datos de Spotify a la base es `/music/search`, y solo consulta Spotify si no hay buenos resultados locales (SEARCH-01). Prueba en vivo de la cascada (2026-11-06), buscando `type=track q="<álbum> <artista>"` por cada álbum:
   - **Funciona** cuando la búsqueda acaba en Spotify: BBO 1 → 10 de 11 canciones, TRES CREUS 0 → 10 de 10, Starboy 0 → 11 de 18, Hurry Up Tomorrow 0 → 16 de 22.
@@ -427,3 +427,4 @@ Decisión del propietario (2026-11-15): **mi perfil** (`/perfil`) sin bio. Despu
 | 2026-12-01 | Comentarios: el frontend ya usa `GET/POST /reviews/{id}/comments`, `GET /comments/{id}/replies` y `PUT/DELETE /comments/{id}` (hilos de 2 niveles con "@usuario"). |
 | 2026-12-01 | PREF-01 se vuelve prioritaria (subetapa 1.3.5): el frontend guarda la frecuencia en el navegador mientras tanto. |
 | 2026-12-02 | Nueva: USER-05 (eliminar la cuenta con `DELETE /users/me` y contraseña; se borra todo lo del usuario). El frontend ya tiene la interfaz en Configuración · Privacidad. |
+| 2026-12-04 | CAT-01 resuelta para lo que necesitaban las fichas: el frontend dejó la cascada y usa `GET /music/artists/{id}/albums|tracks` y el completado de `GET /music/albums/{id}`. La sincronización completa del catálogo sigue fuera de alcance, como indicó el backend. |
