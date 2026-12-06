@@ -27,7 +27,8 @@ export interface RegisterRequest {
   username: string
   email: string
   password: string
-  display_name?: string
+  /** Obligatorio desde USER-01 (commit 4aa2b18): vacío o ausente responde 400. */
+  display_name: string
   avatar_url?: string
   /** Obligatorio: `false` o ausente responde 400 (AUTH-03, commit 560b33f). */
   terms_accepted: boolean

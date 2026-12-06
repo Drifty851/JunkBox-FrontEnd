@@ -15,7 +15,7 @@ import { PASSWORD_HELPER } from './passwordHelper'
 /**
  * Registrarse · Figma: móvil 14296:2590 (claro) / 14296:2702 (oscuro),
  * escritorio 14296:2649 (claro) / 14296:2761 (oscuro). Formulario: RegisterForm (14296:16233).
- * Endpoint: POST /api/v1/auth/register { username, email, password, display_name? }.
+ * Endpoint: POST /api/v1/auth/register { username, email, password, display_name, terms_accepted }.
  */
 export function RegisterPage() {
   const { values, fieldErrors, formError, submitting, canSubmit, handleChange, handleSubmit } =
@@ -33,7 +33,7 @@ export function RegisterPage() {
     >
       <form noValidate onSubmit={handleSubmit} className="flex w-full flex-col gap-4" aria-label="Crear cuenta">
         <div className="flex w-full flex-col gap-4">
-          {/* display_name (opcional en el backend, máx. 100 caracteres). */}
+          {/* display_name (obligatorio desde USER-01, máx. 100 caracteres). */}
           <FormField inputId="register-display-name" label="Nombre público" errorMessage={fieldErrors.displayName}>
             <TextInput
               id="register-display-name"

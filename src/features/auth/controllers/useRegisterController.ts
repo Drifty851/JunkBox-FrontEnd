@@ -30,8 +30,8 @@ function toRegisterRequest(values: RegisterFormValues): RegisterRequest {
     password: values.password,
     // Robot por defecto (DiceBear, semilla = username). El backend no asigna avatar (USER-03).
     avatar_url: defaultAvatarUrl(normalizeUsername(values.username)),
-    // display_name es opcional: si está vacío no se envía (el backend lo guarda como NULL).
-    ...(displayName !== '' && { display_name: displayName }),
+    // Obligatorio desde USER-01; validateRegister ya comprobó que no está vacío.
+    display_name: displayName,
     terms_accepted: values.termsAccepted,
   }
 }

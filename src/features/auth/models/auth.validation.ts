@@ -28,6 +28,11 @@ const PASSWORD_DIGIT = /\p{Nd}/u
 const PASSWORD_SPECIAL = /[\p{P}\p{S}]/u
 export const EMAIL_MAX_LENGTH = 255
 export const DISPLAY_NAME_MAX_LENGTH = 100
+/**
+ * Usernames que chocan con rutas fijas de /users/{id}; el backend los rechaza en el registro y al
+ * cambiar el username (USER-01, `reservedUsernames` en auth_service.go).
+ */
+export const RESERVED_USERNAMES: readonly string[] = ['search', 'suggestions']
 
 export interface LoginFormValues {
   identifier: string
@@ -70,12 +75,19 @@ export function validateLogin(values: LoginFormValues): FieldErrors<LoginFormVal
 export function validateRegister(values: RegisterFormValues): FieldErrors<RegisterFormValues> {
   const errors: FieldErrors<RegisterFormValues> = {}
 
-  if ([...values.displayName.trim()].length > DISPLAY_NAME_MAX_LENGTH) {
+  // Nombre visible obligatorio desde USER-01 (2026-12-03): vacío o solo espacios responde 400.
+  const displayName = values.displayName.trim()
+  if (displayName === '') {
+    errors.displayName = 'Introduce tu nombre público.'
+  } else if ([...displayName].length > DISPLAY_NAME_MAX_LENGTH) {
     errors.displayName = `No puede superar ${DISPLAY_NAME_MAX_LENGTH} caracteres.`
   }
 
-  if (!USERNAME_PATTERN.test(normalizeUsername(values.username))) {
+  const username = normalizeUsername(values.username)
+  if (!USERNAME_PATTERN.test(username)) {
     errors.username = "De 3 a 50 caracteres: letras, números, '_' o '.'."
+  } else if (RESERVED_USERNAMES.includes(username)) {
+    errors.username = 'Ese nombre de usuario está reservado.'
   }
 
   const email = normalizeEmail(values.email)
