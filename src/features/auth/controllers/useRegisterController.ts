@@ -1,6 +1,5 @@
 import { useState, type ChangeEvent, type FormEvent } from 'react'
 import { useNavigate } from 'react-router'
-import { defaultAvatarUrl } from '../../../shared/utils/defaultAvatar'
 import type { RegisterRequest } from '../models/auth.types'
 import {
   hasErrors,
@@ -21,15 +20,16 @@ const INITIAL_VALUES: RegisterFormValues = {
   termsAccepted: false,
 }
 
-/** Convierte el formulario en el cuerpo de POST /auth/register (sin campos desconocidos). */
+/**
+ * Convierte el formulario en el cuerpo de POST /auth/register (sin campos desconocidos).
+ * No envía avatar_url: el backend asigna el robot de DiceBear del username (USER-03).
+ */
 function toRegisterRequest(values: RegisterFormValues): RegisterRequest {
   const displayName = values.displayName.trim()
   return {
     username: normalizeUsername(values.username),
     email: normalizeEmail(values.email),
     password: values.password,
-    // Robot por defecto (DiceBear, semilla = username). El backend no asigna avatar (USER-03).
-    avatar_url: defaultAvatarUrl(normalizeUsername(values.username)),
     // Obligatorio desde USER-01; validateRegister ya comprobó que no está vacío.
     display_name: displayName,
     terms_accepted: values.termsAccepted,

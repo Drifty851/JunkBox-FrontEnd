@@ -9,8 +9,10 @@ export interface UserProfile {
   id: string
   username: string
   email: string
-  display_name: string | null
-  avatar_url: string | null
+  /** Nunca null desde USER-01 (nombre visible obligatorio). */
+  display_name: string
+  /** Nunca null desde USER-03: el backend asigna el robot de DiceBear si falta. */
+  avatar_url: string
   /** El usuario confirmó su correo con el enlace de verificación (commit 51ec315). */
   email_verified: boolean
   created_at: string
@@ -29,6 +31,7 @@ export interface RegisterRequest {
   password: string
   /** Obligatorio desde USER-01 (commit 4aa2b18): vacío o ausente responde 400. */
   display_name: string
+  /** Opcional: si falta, el backend guarda el robot de DiceBear del username (USER-03). */
   avatar_url?: string
   /** Obligatorio: `false` o ausente responde 400 (AUTH-03, commit 560b33f). */
   terms_accepted: boolean

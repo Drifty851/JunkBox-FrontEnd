@@ -43,8 +43,9 @@ export interface RateRequest {
 export interface ReviewAuthor {
   id: string
   username: string
-  display_name: string | null
-  avatar_url: string | null
+  /** Nunca null desde USER-01 y USER-03 (backend 2026-12-04). */
+  display_name: string
+  avatar_url: string
 }
 
 export interface Review {
