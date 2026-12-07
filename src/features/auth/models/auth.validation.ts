@@ -135,6 +135,27 @@ export function validateResetPassword(values: ResetPasswordFormValues): FieldErr
 }
 
 /** Mismas comprobaciones y mismo orden que `validatePassword` del backend. */
+export interface ChangePasswordFormValues {
+  currentPassword: string
+  password: string
+  /** Solo en el cliente, como en Restablecer contraseña. */
+  confirmPassword: string
+}
+
+/**
+ * POST /auth/password/change (USER-02): la actual no puede ir vacía; la nueva sigue la regla del
+ * registro y debe ser distinta de la actual (el backend responde 400 si coinciden).
+ */
+export function validateChangePassword(values: ChangePasswordFormValues): FieldErrors<ChangePasswordFormValues> {
+  const errors: FieldErrors<ChangePasswordFormValues> = validateResetPassword(values)
+  if (values.currentPassword === '') {
+    errors.currentPassword = 'Introduce tu contraseña actual.'
+  } else if (!errors.password && values.password === values.currentPassword) {
+    errors.password = 'La nueva contraseña debe ser distinta de la actual.'
+  }
+  return errors
+}
+
 function validatePassword(password: string): string | undefined {
   if ([...password].length < PASSWORD_MIN_CHARS) {
     return `Debe tener al menos ${PASSWORD_MIN_CHARS} caracteres.`

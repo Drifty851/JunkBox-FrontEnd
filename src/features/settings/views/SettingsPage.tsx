@@ -5,19 +5,23 @@ import { MaskIcon } from '../../../shared/ui/MaskIcon'
 import { PrimaryButton } from '../../../shared/ui/PrimaryButton'
 import { defaultAvatarUrl } from '../../../shared/utils/defaultAvatar'
 import { useSpotifyLink } from '../../player/controllers/useSpotifyLink'
+import { useEmailChange } from '../controllers/useEmailChange'
+import { usePasswordChange } from '../controllers/usePasswordChange'
 import { useProfilePhoto } from '../controllers/useProfilePhoto'
 import { useSettingsController } from '../controllers/useSettingsController'
+import { EmailChange, PasswordChange } from './AccountSecurity'
 import { PrivacySection } from './PrivacySection'
 import { ProfilePhoto } from './ProfilePhoto'
-import { FrequencySection, ProfileField, SMALL_BUTTON, SectionTitle, SettingsNav, SpotifySection, type SettingsSectionKey } from './SettingsSections'
+import { FrequencySection, ProfileField, SectionTitle, SettingsNav, SpotifySection, type SettingsSectionKey } from './SettingsSections'
 
 /**
  * Configuración · Figma: móvil 14244:53364 (claro) / 14263:24792 (oscuro), escritorio
  * 14244:53464 (claro) / 14263:24903 (oscuro). Solo la sección "Cuenta y música".
  * Cambios del propietario respecto a Figma (2026-11-13): sin "Bio musical"; "Información pública"
  * añade el correo (privado) y "Cambiar contraseña".
- * El nombre, el usuario y la foto (por enlace) se guardan con PATCH /users/me (USER-01); el correo
- * todavía no se edita aquí. La frecuencia se guarda en el servidor (PREF-01). "Privacidad" (`?seccion=privacidad`, 2026-12-02) muestra "Eliminar cuenta" (USER-05); en
+ * El nombre, el usuario y la foto (por enlace) se guardan con PATCH /users/me (USER-01). El correo se
+ * cambia con "Cambiar correo" (enlace de confirmación) y la contraseña con "Cambiar contraseña"
+ * (USER-02), en AccountSecurity.tsx. La frecuencia se guarda en el servidor (PREF-01). "Privacidad" (`?seccion=privacidad`, 2026-12-02) muestra "Eliminar cuenta" (USER-05); en
  * móvil, sin menú lateral, se llega con el enlace del final.
  */
 export function SettingsPage() {
@@ -37,10 +41,11 @@ export function SettingsPage() {
   } = useSettingsController()
   const spotifyLink = useSpotifyLink()
   const photo = useProfilePhoto()
+  const passwordChange = usePasswordChange()
+  const emailChange = useEmailChange()
   const [params, setParams] = useSearchParams()
   const section: SettingsSectionKey = params.get('seccion') === 'privacidad' ? 'privacidad' : 'cuenta'
   const selectSection = (key: SettingsSectionKey) => setParams(key === 'privacidad' ? { seccion: 'privacidad' } : {}, { replace: true })
-  const passwordLocked = passwordReset.status === 'sending' || passwordResetCooldown > 0
 
   useEffect(() => {
     const previous = document.title
@@ -129,33 +134,17 @@ export function SettingsPage() {
                 onChange={handleChange}
                 errorMessage={fieldErrors.email}
               />
+              <EmailChange change={emailChange} />
 
-              {/* Contraseña: sin cambio con sesión (USER-02); se envía el enlace de recuperación. */}
-              <div className="flex flex-col gap-1">
-                <div className="flex items-center justify-between gap-3">
-                  <span className="text-[13px] leading-[1.4] text-fg">Contraseña</span>
-                  <button
-                    type="button"
-                    onClick={() => void requestPasswordReset()}
-                    aria-disabled={passwordLocked || undefined}
-                    className={SMALL_BUTTON}
-                  >
-                    {passwordReset.status === 'sending'
-                      ? 'Enviando…'
-                      : passwordResetCooldown > 0
-                        ? `Espera ${passwordResetCooldown} s`
-                        : 'Cambiar contraseña'}
-                  </button>
-                </div>
-                <p aria-live="polite" className="text-xs leading-[1.4] text-fg-muted">
-                  {passwordReset.status === 'sent' || passwordReset.status === 'error'
-                    ? passwordReset.message
-                    : 'Te enviaremos un enlace a tu correo para elegir una nueva (hasta 3 por hora).'}
-                </p>
-              </div>
+              <PasswordChange
+                change={passwordChange}
+                reset={passwordReset}
+                resetCooldown={passwordResetCooldown}
+                onRequestReset={() => void requestPasswordReset()}
+              />
 
               <p id="profile-email-note" className="text-xs leading-[1.4] text-fg-placeholder">
-                Esta información aparece en tu perfil público. Tu correo siempre será privado y por ahora no se puede cambiar desde aquí.
+                Esta información aparece en tu perfil público. Tu correo siempre será privado.
               </p>
               <PrimaryButton
                 label="Guardar cambios"

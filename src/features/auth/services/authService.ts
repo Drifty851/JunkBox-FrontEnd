@@ -114,6 +114,24 @@ export const authService = {
   },
 
   /** Marca el correo como verificado con el token del correo. */
+  /**
+   * Cambia la contraseña con la sesión iniciada (USER-02). El backend cierra todas las sesiones y
+   * devuelve un par nuevo, que sustituye al guardado para que esta siga abierta.
+   */
+  async changePassword(currentPassword: string, newPassword: string): Promise<string> {
+    const response = await authService.withAccessToken((token) =>
+      authApi.changePassword({ current_password: currentPassword, new_password: newPassword }, token),
+    )
+    sessionStorageAdapter.save(response)
+    return response.message
+  },
+
+  /** Confirma el cambio de correo con el token del enlace (USER-01). Cierra todas las sesiones. */
+  async confirmEmailChange(token: string): Promise<string> {
+    const response = await authApi.confirmEmailChange({ token })
+    return response.message
+  },
+
   async verifyEmail(token: string): Promise<string> {
     const response = await authApi.verifyEmail({ token })
     return response.message

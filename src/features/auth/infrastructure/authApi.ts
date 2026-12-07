@@ -1,10 +1,14 @@
 import { request } from '../../../shared/api/httpClient'
+import { rethrowWrongPassword } from '../models/wrongPasswordError'
 import type {
   AuthResponse,
+  ChangePasswordRequest,
+  ConfirmEmailChangeRequest,
   ForgotPasswordRequest,
   LoginRequest,
   LogoutRequest,
   MessageResponse,
+  PasswordChangedResponse,
   RefreshRequest,
   RegisterRequest,
   ResetPasswordRequest,
@@ -46,6 +50,25 @@ export const authApi = {
    * DELETE /users/me { password } → 204. Solicitud USER-05 (aún no existe en el backend): borra la
    * cuenta y todo lo que publicó. 403 si la contraseña no es correcta.
    */
+  /**
+   * POST /auth/password/change (USER-02) → 200 { message, access_token, refresh_token, expires_in }
+   * · 400 regla de la contraseña o igual a la actual · 401 "la contraseña actual es incorrecta"
+   * (WrongPasswordError) · 429 tras 5 fallos en una hora. Tarda hasta 1,5 s.
+   */
+  changePassword(body: ChangePasswordRequest, accessToken: string): Promise<PasswordChangedResponse> {
+    return request<PasswordChangedResponse>('/auth/password/change', { method: 'POST', body, accessToken }).catch((error: unknown) =>
+      rethrowWrongPassword(error, 'la contraseña actual es incorrecta'),
+    )
+  },
+
+  /**
+   * POST /users/me/email/confirm (USER-01) → 200 { message } · 401 "token inválido o expirado" ·
+   * 409 si el correo se ocupó mientras tanto. Sin Bearer: el enlace puede abrirse en otro equipo.
+   */
+  confirmEmailChange(body: ConfirmEmailChangeRequest): Promise<MessageResponse> {
+    return request<MessageResponse>('/users/me/email/confirm', { method: 'POST', body })
+  },
+
   deleteAccount(password: string, accessToken: string): Promise<unknown> {
     return request<unknown>('/users/me', { method: 'DELETE', body: { password }, accessToken })
   },

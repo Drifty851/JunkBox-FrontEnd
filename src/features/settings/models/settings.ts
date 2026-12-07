@@ -91,6 +91,24 @@ export function profileChanges(values: ProfileFormValues, saved: ProfileFormValu
   return changes
 }
 
+export interface EmailChangeFormValues {
+  email: string
+  password: string
+}
+
+/** POST /users/me/email: mismo formato de correo que el registro, distinto del actual y con contraseña. */
+export function validateEmailChange(values: EmailChangeFormValues, currentEmail: string): FieldErrors<EmailChangeFormValues> {
+  const errors: FieldErrors<EmailChangeFormValues> = {}
+  const email = normalizeEmail(values.email)
+  if (email === '' || email.length > EMAIL_MAX_LENGTH || !EMAIL_PATTERN.test(email)) {
+    errors.email = 'Introduce un correo electrónico válido.'
+  } else if (email === normalizeEmail(currentEmail)) {
+    errors.email = 'Ese ya es tu correo.'
+  }
+  if (values.password === '') errors.password = 'Introduce tu contraseña.'
+  return errors
+}
+
 /** Foto de perfil por enlace (USER-01): hasta que exista la subida de archivos (USER-06). */
 export const AVATAR_URL_MAX_LENGTH = 2048
 

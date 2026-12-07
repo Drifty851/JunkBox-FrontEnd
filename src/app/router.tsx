@@ -1,9 +1,10 @@
 import { createBrowserRouter, Navigate } from 'react-router'
-import { FORGOT_PASSWORD_PATH, RESET_PASSWORD_PATH, VERIFY_EMAIL_PATH } from '../features/auth/models/emailLink'
+import { CONFIRM_EMAIL_PATH, FORGOT_PASSWORD_PATH, RESET_PASSWORD_PATH, VERIFY_EMAIL_PATH } from '../features/auth/models/emailLink'
 import { ForgotPasswordPage } from '../features/auth/views/ForgotPasswordPage'
 import { LoginPage } from '../features/auth/views/LoginPage'
 import { RegisterPage } from '../features/auth/views/RegisterPage'
 import { ResetPasswordPage } from '../features/auth/views/ResetPasswordPage'
+import { ConfirmEmailPage } from '../features/auth/views/ConfirmEmailPage'
 import { VerifyEmailPage } from '../features/auth/views/VerifyEmailPage'
 import { HomePage } from '../features/home/views/HomePage'
 import { PRIVACY_PATH, TERMS_PATH } from '../features/legal/models/legalPaths'
@@ -56,6 +57,7 @@ export const router = createBrowserRouter([
   },
   { path: RESET_PASSWORD_PATH, element: <ResetPasswordPage /> },
   { path: VERIFY_EMAIL_PATH, element: <VerifyEmailPage /> },
+  { path: CONFIRM_EMAIL_PATH, element: <ConfirmEmailPage /> },
   { path: TERMS_PATH, element: <TermsPage /> },
   { path: PRIVACY_PATH, element: <PrivacyPage /> },
   { path: '/', element: <HomeRoute />, children: [{ index: true, element: <HomePage /> }] },

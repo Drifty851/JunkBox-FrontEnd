@@ -48,9 +48,9 @@ function initialValues(user: UserProfile | null): ProfileFormValues {
  *  - Información pública (USER-01): "Guardar cambios" envía con PATCH /users/me solo el nombre y
  *    el username que cambiaron. Los errores de validación solo se muestran en los campos que el
  *    usuario cambió; el 409 (username ocupado) y el 429 (30 días entre cambios) van en "Usuario".
- *    El correo se muestra pero no se edita aquí todavía (necesita confirmación por correo).
- *  - Contraseña: no hay cambio con sesión iniciada (USER-02); "Cambiar contraseña" envía el enlace
- *    de recuperación al correo del usuario (POST /auth/password/forgot), alternativa aprobada.
+ *    El correo no se edita en el formulario: se cambia con useEmailChange (enlace de confirmación).
+ *  - Enlace "¿Olvidaste tu contraseña?" (dentro de "Cambiar contraseña", USER-02 en
+ *    usePasswordChange): envía el enlace de recuperación al correo (POST /auth/password/forgot).
  */
 export function useSettingsController() {
   const { user, logout, updateUser } = useAuth()

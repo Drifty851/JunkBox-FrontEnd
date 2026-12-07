@@ -77,6 +77,22 @@ export interface VerifyEmailRequest {
   token: string
 }
 
+/** dto.ChangePasswordRequest: POST /auth/password/change (USER-02, con sesión iniciada). */
+export interface ChangePasswordRequest {
+  current_password: string
+  new_password: string
+}
+
+/** dto.PasswordChangedResponse: el mensaje y un par de tokens nuevo (las demás sesiones se cierran). */
+export interface PasswordChangedResponse extends TokenPair {
+  message: string
+}
+
+/** dto.ConfirmEmailChangeRequest: POST /users/me/email/confirm con el token del enlace (USER-01). */
+export interface ConfirmEmailChangeRequest {
+  token: string
+}
+
 /** dto.MessageResponse: respuesta de los endpoints que solo confirman una acción. */
 export interface MessageResponse {
   message: string
