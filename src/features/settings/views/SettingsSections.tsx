@@ -65,7 +65,7 @@ export function SettingsNav({ active, onSelect, onLogout }: { active: SettingsSe
       <button
         type="button"
         onClick={onLogout}
-        className="cursor-pointer self-start rounded text-xs leading-[1.4] text-fg-placeholder hover:text-fg focus-visible:outline-2 focus-visible:outline-fg"
+        className="flex h-11 cursor-pointer items-start rounded-lg p-3 text-left text-sm leading-[1.4] text-fg-muted hover:text-fg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-fg"
       >
         Cerrar sesión
       </button>
