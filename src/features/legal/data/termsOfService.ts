@@ -7,21 +7,21 @@ import type { LegalDocument } from '../models/legal.types'
  */
 export const TERMS_OF_SERVICE: LegalDocument = {
   title: 'Términos de Servicio',
-  updatedAt: '6 de noviembre de 2026',
+  updatedAt: '7 de diciembre de 2026',
   intro:
     'Estos Términos regulan el uso de Junkbox, una red social para calificar, reseñar y descubrir música. Al crear una cuenta o usar Junkbox aceptas estos Términos y nuestro Aviso de Privacidad. Si no estás de acuerdo, no uses el servicio.',
   sections: [
     {
       heading: '1. Quién presta el servicio',
       blocks: [
-        'Junkbox es un proyecto de [Nombre del responsable o del equipo de Junkbox], con domicilio en [domicilio completo]. Contacto: [correo de contacto].',
+        'Junkbox es un proyecto del equipo de Junkbox, con domicilio en Guasave, Sinaloa, México. Contacto: junkboxdevteam@gmail.com.',
       ],
     },
     {
       heading: '2. Requisitos y cuenta',
       blocks: [
         [
-          'Debes tener al menos [edad mínima] años o contar con la autorización de tu madre, padre o tutor.',
+          'Debes tener al menos 13 años o contar con la autorización de tu madre, padre o tutor.',
           'Los datos de tu cuenta deben ser verdaderos y mantenerse actualizados.',
           'Eres responsable de mantener tu contraseña en secreto y de la actividad que ocurra en tu cuenta. Avísanos de inmediato si detectas un uso no autorizado.',
           'Tu nombre de usuario es único y no debe suplantar a otra persona o marca.',
@@ -58,7 +58,7 @@ export const TERMS_OF_SERVICE: LegalDocument = {
     {
       heading: '6. Propiedad intelectual de Junkbox',
       blocks: [
-        'El nombre, el logotipo, el diseño y el software de Junkbox son propiedad de [Nombre del responsable o del equipo de Junkbox]. No puedes usarlos sin autorización previa y por escrito.',
+        'El nombre, el logotipo, el diseño y el software de Junkbox son propiedad del equipo de Junkbox. No puedes usarlos sin autorización previa y por escrito.',
       ],
     },
     {
@@ -70,7 +70,7 @@ export const TERMS_OF_SERVICE: LegalDocument = {
     {
       heading: '8. Baja de la cuenta',
       blocks: [
-        'Puedes pedir la baja de tu cuenta escribiendo a [correo de contacto]. Nosotros podemos suspender o cancelar cuentas que incumplan estos Términos.',
+        'Puedes pedir la baja de tu cuenta escribiendo a junkboxdevteam@gmail.com. Nosotros podemos suspender o cancelar cuentas que incumplan estos Términos.',
       ],
     },
     {
@@ -82,7 +82,7 @@ export const TERMS_OF_SERVICE: LegalDocument = {
     {
       heading: '10. Ley aplicable',
       blocks: [
-        'Estos Términos se rigen por las leyes federales de los Estados Unidos Mexicanos. Para cualquier controversia, las partes se someten a los tribunales competentes de [ciudad], sin perjuicio de los derechos que te reconoce la Ley Federal de Protección al Consumidor.',
+        'Estos Términos se rigen por las leyes federales de los Estados Unidos Mexicanos. Para cualquier controversia, las partes se someten a los tribunales competentes de Guasave, Sinaloa, sin perjuicio de los derechos que te reconoce la Ley Federal de Protección al Consumidor.',
       ],
     },
   ],

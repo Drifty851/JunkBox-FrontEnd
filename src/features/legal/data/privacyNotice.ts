@@ -8,15 +8,15 @@ import type { LegalDocument } from '../models/legal.types'
  */
 export const PRIVACY_NOTICE: LegalDocument = {
   title: 'Aviso de Privacidad',
-  updatedAt: '6 de noviembre de 2026',
+  updatedAt: '7 de diciembre de 2026',
   intro:
     'En Junkbox protegemos tus datos personales. Este Aviso de Privacidad Integral explica qué datos recabamos, para qué los usamos y cómo puedes ejercer tus derechos, conforme a la Ley Federal de Protección de Datos Personales en Posesión de los Particulares (LFPDPPP).',
   sections: [
     {
       heading: '1. Responsable',
       blocks: [
-        '[Nombre del responsable o del equipo de Junkbox], con domicilio en [domicilio completo], es responsable del uso y protección de tus datos personales.',
-        'Para cualquier asunto relacionado con este aviso, escríbenos a [correo de privacidad].',
+        'Equipo de Junkbox, con domicilio en Guasave, Sinaloa, México, es responsable del uso y protección de tus datos personales.',
+        'Para cualquier asunto relacionado con este aviso, escríbenos a junkboxdevteam@gmail.com.',
       ],
     },
     {
@@ -49,7 +49,7 @@ export const PRIVACY_NOTICE: LegalDocument = {
           'Generar recomendaciones musicales personalizadas a partir de tu actividad.',
           'Elaborar estadísticas para mejorar Junkbox.',
         ],
-        'Si no quieres que usemos tus datos para las finalidades secundarias, escríbenos a [correo de privacidad]. Negarte no afecta tu acceso al servicio.',
+        'Si no quieres que usemos tus datos para las finalidades secundarias, escríbenos a junkboxdevteam@gmail.com. Negarte no afecta tu acceso al servicio.',
       ],
     },
     {
@@ -59,8 +59,8 @@ export const PRIVACY_NOTICE: LegalDocument = {
         [
           'Spotify AB: catálogo musical y, si vinculas tu cuenta, reproducción. Lo que Spotify haga con tus datos se rige por su propia política de privacidad.',
           'DiceBear: genera el avatar ilustrado a partir de tu nombre de usuario.',
-          '[Proveedor de correo electrónico]: envío de los correos del servicio.',
-          '[Proveedor de alojamiento]: servidores donde se guarda la información.',
+          'Resend: envío de los correos del servicio.',
+          'Heroku: servidores donde se guarda la información.',
         ],
         'Fuera de estos casos, solo compartiremos tus datos sin tu consentimiento en los supuestos que permite la LFPDPPP o cuando lo ordene una autoridad competente.',
       ],
@@ -69,7 +69,7 @@ export const PRIVACY_NOTICE: LegalDocument = {
       heading: '5. Derechos ARCO',
       blocks: [
         'Tienes derecho a conocer qué datos tenemos de ti (Acceso), a corregirlos (Rectificación), a pedir que los eliminemos (Cancelación) y a oponerte a su uso para fines específicos (Oposición).',
-        'Para ejercerlos, envía una solicitud a [correo de privacidad] con:',
+        'Para ejercerlos, envía una solicitud a junkboxdevteam@gmail.com con:',
         [
           'Tu nombre y el correo de tu cuenta, para comunicarte la respuesta.',
           'Un documento que acredite tu identidad o, en su caso, la de tu representante.',
@@ -106,7 +106,7 @@ export const PRIVACY_NOTICE: LegalDocument = {
     {
       heading: '10. Autoridad',
       blocks: [
-        'Si consideras que tu derecho a la protección de datos personales ha sido vulnerado, puedes acudir a la autoridad competente en la materia ([autoridad garante vigente]).',
+        'Si consideras que tu derecho a la protección de datos personales ha sido vulnerado, puedes acudir a la autoridad competente en la materia.',
       ],
     },
   ],
