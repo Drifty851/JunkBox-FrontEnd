@@ -245,6 +245,7 @@ Componentes de formulario: `LoginForm` (14296:16086) y `RegisterForm` (14296:162
 | `/recuperar-contrasena` | Solo sin sesión | `ForgotPasswordPage` (§3.10) |
 | `/restablecer-contrasena#token=…` | Con o sin sesión (sin guarda) | `ResetPasswordPage` (§3.10) |
 | `/verificar-correo#token=…` | Con o sin sesión (sin guarda) | `VerifyEmailPage` (§3.10) |
+| `/confirmar-correo#token=…` | Con o sin sesión (sin guarda); al confirmar cierra la sesión | `ConfirmEmailPage` (§3.10, USER-01) |
 | `/` | Sin sesión: landing (§9) · con sesión: Inicio (`HomeRoute`) | `LandingPage` / `HomePage` (§4) |
 
 Si un usuario con sesión entra en `/login`, se le redirige a `/`. Sin sesión, `/` muestra la landing y las rutas protegidas redirigen a ella (desde 2026-11-11; antes iban a `/login`). Tras iniciar sesión o registrarse, se navega a `/`.
@@ -368,9 +369,10 @@ Se apoya en el commit `51ec315` del backend, que añadió los endpoints de §3.3
 |---|---|
 | Recuperar contraseña (`/recuperar-contrasena`) | **Formulario:** correo + "Enviar enlace". **Enviado:** "Revisa tu correo" con el mensaje del backend, "El enlace caduca en 30 minutos.", "Volver a iniciar sesión" y "¿No te llegó? Reenviar enlace" (anuncia "Te enviamos otro enlace." con `aria-live`). |
 | Restablecer contraseña (`/restablecer-contrasena`) | **Formulario:** "Nueva contraseña" (con la ayuda de Registro) + "Confirmar contraseña" (a petición del propietario) + "Guardar contraseña". **Hecho:** "Contraseña actualizada" + "Iniciar sesión". **Enlace inválido** (sin token o `401`): "Este enlace ya no sirve" + "Pedir un enlace nuevo". |
+| Confirmar cambio de correo (`/confirmar-correo`, 2026-12-07) | Mismo boceto que Verificar correo: **Confirmando** → **Correo actualizado** (mensaje del backend + "Iniciar sesión"; si había sesión en este navegador se cierra, porque el backend revocó todas) · **Inválido** ("El enlace no es válido o ha caducado.") · **Correo ocupado** (`409`) · **Error de red o servidor** (con "Reintentar"). |
 | Verificar correo (`/verificar-correo`) | **Verificando** (botón en Loading) → **Verificado** ("Correo verificado" + "Ir a Junkbox") · **Inválido** ("No pudimos verificar tu correo") · **Error de red o servidor** (con "Reintentar"). "Ir a Junkbox" lleva a `/` con sesión y a `/login` sin ella. |
 
-**Enlaces de los correos.** El backend envía `{FRONTEND_URL}/restablecer-contrasena#token=…` (caduca en 30 min) y `{FRONTEND_URL}/verificar-correo#token=…` (24 h). Por eso `pnpm dev` tiene que servir en el puerto de `FRONTEND_URL` (`5173` en desarrollo). En desarrollo los correos llegan a **Mailpit** (`http://localhost:8025`).
+**Enlaces de los correos.** El backend envía `{FRONTEND_URL}/restablecer-contrasena#token=…` (caduca en 30 min) `{FRONTEND_URL}/verificar-correo#token=…` (24 h) y, al cambiar el correo, `{FRONTEND_URL}/confirmar-correo#token=…`. Por eso `pnpm dev` tiene que servir en el puerto de `FRONTEND_URL` (`5173` en desarrollo). En desarrollo los correos llegan a **Mailpit** (`http://localhost:8025`).
 
 **Decisiones:**
 
@@ -1204,12 +1206,15 @@ features/settings/
 │   ├── preferencesService.ts
 │   └── profileService.ts
 ├── controllers/
-│   ├── useSettingsController.ts       # formulario de Información pública y "Guardar cambios"
+│   ├── useSettingsController.ts       # formulario de Información pública, "Guardar cambios" y el enlace de recuperación
 │   ├── useProfilePhoto.ts             # "Cambiar foto" por enlace y "Quitar foto"
+│   ├── usePasswordChange.ts           # "Cambiar contraseña" con la actual (USER-02)
+│   ├── useEmailChange.ts              # "Cambiar correo" con enlace de confirmación (USER-01)
 │   └── useRecommendationFrequency.ts
 └── views/
     ├── SettingsPage.tsx               # cabecera, columnas y "Información pública"
     ├── ProfilePhoto.tsx               # foto, editor del enlace y vista previa
+    ├── AccountSecurity.tsx            # PasswordChange y EmailChange
     └── SettingsSections.tsx           # SettingsNav, SpotifySection, FrequencySection, ProfileField, SMALL_BUTTON
 ```
 
@@ -1218,12 +1223,12 @@ features/settings/
 | Acción | Endpoint | Estado |
 |---|---|---|
 | Datos del usuario | `GET /auth/me` (ya cargado por `AuthProvider`) | Disponible |
-| Cambiar contraseña | `POST /auth/password/forgot { email }` con el correo del usuario: envía el enlace de recuperación (alternativa aprobada para USER-02) | Disponible |
+| Cambiar contraseña | `POST /auth/password/change { current_password, new_password }` (`authService.changePassword`, guarda el par de tokens nuevo) | Disponible (2026-12-07) |
+| "¿Olvidaste tu contraseña?" (dentro de "Cambiar contraseña") | `POST /auth/password/forgot { email }` con el correo del usuario | Disponible |
 | Cerrar sesión (menú lateral) | `POST /auth/logout` | Disponible |
 | Guardar nombre y usuario | `PATCH /users/me` con solo los campos que cambiaron (`settings/services/profileService.ts`) | Disponible (2026-12-07) |
 | Cambiar o quitar la foto | `PATCH /users/me { avatar_url }` con un enlace, o `null` para volver al robot | Disponible (2026-12-07). Subir archivos: **USER-06** |
-| Cambiar el correo | `POST /users/me/email` y `/users/me/email/confirm` | Pendiente en el frontend (el correo es de solo lectura) |
-| Cambiar la contraseña con sesión iniciada | — | **USER-02** |
+| Cambiar el correo | `POST /users/me/email { email, password }` (`profileService.requestEmailChange`) y, desde el enlace, `POST /users/me/email/confirm { token }` (`/confirmar-correo`) | Disponible (2026-12-07) |
 | Frecuencia de recomendaciones | `GET` / `PATCH /users/me/preferences` (`settings/services/preferencesService.ts`) | Disponible (2026-12-06). El backend solo la guarda |
 | Vincular Spotify | API de Spotify (PKCE) | Módulo Spotify + Reproductor |
 
@@ -1246,7 +1251,10 @@ features/settings/
 7. El **MiniPlayer** de Figma no se muestra: llega con el módulo Spotify + Reproductor.
 8. **Guardar el perfil (USER-01, 2026-12-07):** `profileChanges` envía solo lo que cambió, ya normalizado como el backend; así un username en su espera de 30 días no bloquea un cambio de nombre. El nombre vacío y los usernames reservados se rechazan en el cliente. El `409` muestra "Ese nombre de usuario ya está en uso." y el `429` "Solo puedes cambiar tu usuario una vez cada 30 días. Podrás cambiarlo de nuevo el <fecha>." (fecha tomada del mensaje del backend), ambos en "Usuario" hasta que se edite. Con `200`, el perfil devuelto sustituye al de la sesión con `updateUser` de `AuthContext` (decisión del propietario), así que la Navbar se actualiza sin pedir `/auth/me`.
 9. **Foto por enlace** (decisión del propietario, 2026-12-07; diseño propio, Figma solo tiene "Cambiar foto"): el botón abre debajo un recuadro con el campo "Enlace de la imagen", la vista previa, "Usar esta foto", "Cancelar" y, si la foto no es el robot, "Quitar foto (volver al robot)". El enlace se valida como el backend (http(s), con host, hasta 2048 caracteres) y además debe cargar en la vista previa. Enter guarda, Escape cancela y el foco vuelve a "Cambiar foto". Se muestra también en móvil (decisión del propietario).
-10. **Correo:** se muestra como solo lectura hasta implementar su cambio con confirmación.
+10. **Correo:** el campo es de solo lectura; se cambia con "Cambiar correo" (abajo) y no cambia hasta abrir el enlace.
+11. **"Cambiar contraseña"** (USER-02, decisión del propietario 2026-12-07; diseño propio, Figma solo tiene el botón): abre debajo un recuadro con "Contraseña actual", "Nueva contraseña" y "Repite la nueva contraseña" (`validateChangePassword`: la actual no vacía, la regla del registro y distinta de la actual), "Guardar contraseña" y "Cancelar". Dentro queda el enlace "¿Olvidaste tu contraseña? Te enviamos un enlace a tu correo.", con el bloqueo de 5 s de la decisión 3. Con `200` se guarda el par de tokens nuevo (la sesión sigue) y se muestra "Contraseña actualizada. Cerramos tus otras sesiones.". El `429` (5 fallos por hora) se muestra en el recuadro.
+12. **"Cambiar correo"** (USER-01, decisión del propietario 2026-12-07): botón bajo el correo que abre "Correo nuevo" y "Contraseña" (`validateEmailChange`: formato del registro y distinto del actual). Con `200` se muestra "Te enviamos un enlace a … para confirmar el cambio."; el `409` va en "Correo nuevo" y la contraseña incorrecta en "Contraseña".
+13. **Contraseña incorrecta ≠ sesión caducada** (decisión de arquitectura del propietario, 2026-12-07): el backend responde `401` en los dos casos, con mensajes distintos ("la contraseña actual es incorrecta" / "credenciales inválidas" frente a "no autorizado"). Los adaptadores (`authApi.changePassword`, `profileApi.requestEmailChange`) convierten el primero en `WrongPasswordError` (`auth/models/wrongPasswordError.ts`), así `withAccessToken` no renueva la sesión ni repite la petición (cada intento fallido cuenta para el límite del backend). Los recuadros son `role="group"` dentro del formulario (no se anidan `<form>`): Enter guarda, Escape cancela y el foco vuelve a su botón.
 
 ### 10.5 Accesibilidad
 
@@ -1258,9 +1266,7 @@ features/settings/
 
 ### 10.6 Limitaciones Conocidas
 
-- **USER-01:** el correo todavía no se puede cambiar desde Configuración.
 - **USER-06:** la foto solo se puede poner con un enlace; no se puede subir desde el dispositivo.
-- **USER-02:** no se puede cambiar la contraseña con la actual; se usa el enlace por correo.
 - **PREF-01:** la frecuencia se guarda en el servidor, pero el backend todavía no la usa para generar recomendaciones (sin aviso en pantalla, decisión del propietario 2026-12-06).
 - **Spotify:** la vinculación llega con el módulo Spotify + Reproductor.
 - Las secciones "Perfil público", "Privacidad" y "Ayuda" no tienen diseño en Figma.
@@ -1739,3 +1745,4 @@ Además: probar las rutas del módulo con el backend en marcha (`pnpm dev`), rev
 | 2026-12-04 | El logo de Iniciar sesión, Registrarse, recuperación, restablecer contraseña y verificación de correo lleva a `/` (la landing sin sesión), con `aria-label` "Junkbox, ir a la página principal" (`auth/views/AuthLayout.tsx`, decisión del propietario, no está en Figma). Verificado: login a 1440 claro, registro a 390 oscuro y recuperación llegan a la landing, sin errores en consola. |
 | 2026-12-06 | Cambios del backend (USER-01, USER-03, PREF-01): el registro exige el nombre público y rechaza `search`/`suggestions`; el avatar por defecto lo pone el backend (el registro ya no lo envía y `avatar_url`/`display_name` son `string`); la frecuencia se lee con `GET` y se guarda con `PATCH /users/me/preferences` (capas nuevas `settings/infrastructure/preferencesApi.ts` y `settings/services/preferencesService.ts`; `httpClient` admite `PATCH`), con cambio inmediato que se revierte si falla, y se borra la clave vieja del navegador. Verificado: registro sin nombre o con `search` no envía la petición y muestra el error en el campo; registro completo `201` sin `avatar_url` (1440 claro y 390 oscuro). Verificado contra el servidor (1440 claro y 390 oscuro): carga con `GET`, al elegir "Diario" el `PATCH` responde 200 y muestra "Preferencia guardada.", sigue marcada al recargar, si el guardado falla vuelve a la opción anterior con el mensaje de error, y la clave vieja del navegador se borra. Sin errores en la consola. |
 | 2026-12-07 | Configuración · Información pública (USER-01): "Guardar cambios" guarda el nombre y el usuario con `PATCH /users/me` (solo lo que cambió; `409` y `429` en el campo "Usuario"); "Cambiar foto" con enlace, vista previa y "Quitar foto", también en móvil; el correo queda de solo lectura. `AuthContext` expone `updateUser`. Capas nuevas `settings/infrastructure/profileApi.ts`, `settings/services/profileService.ts`, `controllers/useProfilePhoto.ts` y `views/ProfilePhoto.tsx`. Verificado contra el servidor (1440 claro y 390 oscuro): nombre vacío bloqueado, nombre guardado, username ocupado, reservado, cambiado y bloqueado por 30 días con su fecha, enlace inválido, imagen que no carga, foto guardada (se actualiza en la Navbar y sigue tras recargar) y quitada. Sin errores en la consola. Nueva solicitud USER-06 (subir la foto). |
+| 2026-12-07 | Configuración: "Cambiar contraseña" con la actual y la nueva (USER-02) y "Cambiar correo" con enlace de confirmación, más la página `/confirmar-correo` (USER-01). El `401` de contraseña incorrecta se convierte en `WrongPasswordError` para no renovar la sesión. Verificado contra el servidor (1440 claro y 390 oscuro): campos vacíos, repetición distinta, nueva igual a la actual, actual incorrecta (un solo `POST`, sin renovar sesión), cambio correcto (tokens nuevos, la sesión sigue al recargar y se entra con la nueva), correo igual al actual, ocupado (`409`), contraseña incorrecta, enlace enviado, `/confirmar-correo` con token inválido y sin token. Sin errores en la consola. El caso `200` de `/confirmar-correo` necesita un enlace real del correo. |

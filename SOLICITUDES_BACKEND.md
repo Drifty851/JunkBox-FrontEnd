@@ -160,20 +160,7 @@ SEARCH-01 a SEARCH-04 se resolvieron en el backend (2026-11-17). Desde el 2026-1
 
 **Figma:** Configuración, Móvil `14244:53364` / `14263:24792`, Escritorio `14244:53464` / `14263:24903`.
 
-**Endpoints que usa:** `GET /auth/me`, `POST /auth/password/forgot` (cambio de contraseña por correo), `POST /auth/logout`, `GET`/`PATCH /users/me/preferences` (frecuencia, desde 2026-12-06), `PATCH /users/me` (nombre, usuario y foto por enlace, desde 2026-12-07).
-
-### USER-01 · Editar el perfil
-- **Estado:** Resuelta en el backend (commit `4aa2b18`, 2026-12-03) · **Parcial en el frontend:** falta el cambio de correo.
-- **Contrato:** `PATCH /users/me`, `POST /users/me/email` y `POST /users/me/email/confirm` (ver §1 y `Backend/junkbox-backend/docs/solicitudes.md`).
-- **Ya hecho en el frontend:**
-  - 2026-12-06: el registro exige el nombre público y rechaza los usernames reservados `search` y `suggestions`.
-  - 2026-12-07: "Guardar cambios" envía con `PATCH /users/me` solo el nombre y el usuario que cambiaron (`409` y `429` junto al campo "Usuario", con la fecha en español). "Cambiar foto" guarda un enlace a una imagen y "Quitar foto" envía `avatar_url: null`. Para subir archivos se pide USER-06.
-- **Falta en el frontend:** cambio de correo y la ruta `/confirmar-correo` (token en `#token=`; con `200` se cierra la sesión local y se va al login). Mientras tanto el correo se muestra como solo lectura.
-
-### USER-02 · Cambiar la contraseña con sesión iniciada
-- **Estado:** Resuelta en el backend (commit `7162ec3`, 2026-12-04) · **Pendiente en el frontend.**
-- **Contrato:** `POST /auth/password/change` (ver §1). Cierra todas las sesiones y devuelve un par de tokens nuevo; tarda hasta 1,5 s.
-- **Falta en el frontend:** formulario con la contraseña actual y la nueva en lugar del enlace por correo; guardar los tokens nuevos; tratar el `401 "la contraseña actual es incorrecta"` como error del campo (no como sesión expirada); con `429`, bloquear el envío durante `Retry-After`.
+**Endpoints que usa:** `GET /auth/me`, `POST /auth/password/change` (cambio de contraseña con la sesión iniciada, desde 2026-12-07), `POST /auth/password/forgot` (enlace "¿Olvidaste tu contraseña?"), `POST /users/me/email` y `POST /users/me/email/confirm` (cambio de correo, desde 2026-12-07), `POST /auth/logout`, `GET`/`PATCH /users/me/preferences` (frecuencia, desde 2026-12-06), `PATCH /users/me` (nombre, usuario y foto por enlace, desde 2026-12-07).
 
 ### USER-06 · Subir la foto de perfil desde el dispositivo
 - **Estado:** Pendiente · **Responsable:** Backend · **Bloqueante:** no (hay alternativa).
@@ -442,3 +429,4 @@ Decisión del propietario (2026-11-15): **mi perfil** (`/perfil`) sin bio. Despu
 | 2026-12-04 | Nueva: HOME-07 (`album_id` y `artist_id` en `GET /home`). Mientras tanto, el Buscador vacío pide el detalle de 12 canciones. |
 | 2026-12-06 | Revisión del backend (commits `4aa2b18` a `a28fe2c`). **Resueltas y retiradas: USER-03** (el backend asigna el robot; el registro ya no lo envía y `avatar_url`/`display_name` nunca son `null`) **y PREF-01** (el frontend guarda la frecuencia con `GET`/`PATCH /users/me/preferences` y descarta lo guardado en el navegador; el backend todavía no la usa). USER-01 y USER-02, resueltas en el backend y pendientes en Configuración; el registro ya exige el nombre público. §1 suma los endpoints nuevos y `PATCH`. Las migraciones 16 a 19 ya están aplicadas y la frecuencia se probó contra el servidor. |
 | 2026-12-07 | USER-01 en Configuración: nombre, usuario y foto por enlace con `PATCH /users/me` (falta el cambio de correo). **Nueva USER-06:** subir la foto de perfil desde el dispositivo (`POST /users/me/avatar`, `multipart/form-data`). |
+| 2026-12-07 | **Resueltas y retiradas: USER-01** (el frontend cambia el correo con "Cambiar correo" y la nueva página `/confirmar-correo`) **y USER-02** ("Cambiar contraseña" con la actual y la nueva; guarda el par de tokens nuevo). El `401` de contraseña incorrecta de los dos endpoints se distingue del de sesión caducada por su mensaje. |
