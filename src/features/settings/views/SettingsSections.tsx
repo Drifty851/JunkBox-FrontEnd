@@ -10,6 +10,10 @@ import type { useSpotifyLink } from '../../player/controllers/useSpotifyLink'
 import { useRecommendationFrequency } from '../controllers/useRecommendationFrequency'
 import { FREQUENCY_OPTIONS } from '../models/settings'
 
+/** Button pequeño de Figma (Variant=Button 14296:3403): alto 32, padding 12, borde, Body/14/Medium. */
+export const SMALL_BUTTON =
+  'flex h-8 shrink-0 cursor-pointer items-center justify-center rounded-lg border border-line bg-surface-quickplay px-3 text-sm leading-[1.4] font-medium whitespace-nowrap text-fg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-fg aria-disabled:cursor-default aria-disabled:text-fg-placeholder'
+
 /** Título de sección: Title/16/SemiBold en móvil y Title/20/SemiBold en escritorio. */
 const SECTION_TITLE = 'text-base leading-[1.4] font-semibold text-fg md:text-xl'
 

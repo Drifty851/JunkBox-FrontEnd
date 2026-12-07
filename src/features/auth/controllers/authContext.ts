@@ -9,6 +9,8 @@ export interface AuthContextValue {
   login: (identifier: string, password: string) => Promise<void>
   register: (input: RegisterRequest) => Promise<void>
   logout: () => Promise<void>
+  /** Sustituye el perfil en memoria por el que devolvió el servidor (p. ej. PATCH /users/me). */
+  updateUser: (profile: UserProfile) => void
 }
 
 export const AuthContext = createContext<AuthContextValue | null>(null)

@@ -1,26 +1,23 @@
 import { useEffect } from 'react'
 import { useNavigate, useSearchParams } from 'react-router'
 import arrowLeftIcon from '../../../assets/icons/arrow-left-20.svg'
-import { Avatar } from '../../../shared/ui/Avatar'
 import { MaskIcon } from '../../../shared/ui/MaskIcon'
 import { PrimaryButton } from '../../../shared/ui/PrimaryButton'
 import { defaultAvatarUrl } from '../../../shared/utils/defaultAvatar'
 import { useSpotifyLink } from '../../player/controllers/useSpotifyLink'
+import { useProfilePhoto } from '../controllers/useProfilePhoto'
 import { useSettingsController } from '../controllers/useSettingsController'
 import { PrivacySection } from './PrivacySection'
-import { FrequencySection, PendingNote, ProfileField, SectionTitle, SettingsNav, SpotifySection, type SettingsSectionKey } from './SettingsSections'
-
-/** Button pequeño de Figma (Variant=Button 14296:3403): alto 32, padding 12, borde, Body/14/Medium. */
-const SMALL_BUTTON =
-  'flex h-8 shrink-0 cursor-pointer items-center justify-center rounded-lg border border-line bg-surface-quickplay px-3 text-sm leading-[1.4] font-medium whitespace-nowrap text-fg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-fg aria-disabled:cursor-default aria-disabled:text-fg-placeholder'
+import { ProfilePhoto } from './ProfilePhoto'
+import { FrequencySection, ProfileField, SMALL_BUTTON, SectionTitle, SettingsNav, SpotifySection, type SettingsSectionKey } from './SettingsSections'
 
 /**
  * Configuración · Figma: móvil 14244:53364 (claro) / 14263:24792 (oscuro), escritorio
  * 14244:53464 (claro) / 14263:24903 (oscuro). Solo la sección "Cuenta y música".
  * Cambios del propietario respecto a Figma (2026-11-13): sin "Bio musical"; "Información pública"
  * añade el correo (privado) y "Cambiar contraseña".
- * Sin conectar todavía: guardar el perfil y la foto (USER-01, ya resuelta en el backend). La
- * frecuencia se guarda en el servidor (PREF-01). "Privacidad" (`?seccion=privacidad`, 2026-12-02) muestra "Eliminar cuenta" (USER-05); en
+ * El nombre, el usuario y la foto (por enlace) se guardan con PATCH /users/me (USER-01); el correo
+ * todavía no se edita aquí. La frecuencia se guarda en el servidor (PREF-01). "Privacidad" (`?seccion=privacidad`, 2026-12-02) muestra "Eliminar cuenta" (USER-05); en
  * móvil, sin menú lateral, se llega con el enlace del final.
  */
 export function SettingsPage() {
@@ -31,12 +28,15 @@ export function SettingsPage() {
     fieldErrors,
     handleChange,
     canSave,
+    saveProfile,
+    saveState,
     passwordReset,
     passwordResetCooldown,
     requestPasswordReset,
     logout,
   } = useSettingsController()
   const spotifyLink = useSpotifyLink()
+  const photo = useProfilePhoto()
   const [params, setParams] = useSearchParams()
   const section: SettingsSectionKey = params.get('seccion') === 'privacidad' ? 'privacidad' : 'cuenta'
   const selectSection = (key: SettingsSectionKey) => setParams(key === 'privacidad' ? { seccion: 'privacidad' } : {}, { replace: true })
@@ -87,24 +87,13 @@ export function SettingsPage() {
 
             <form
               noValidate
-              onSubmit={(event) => event.preventDefault()}
+              onSubmit={saveProfile}
               aria-labelledby="profile-title"
               className="flex w-full flex-col gap-2 md:order-first md:gap-4 md:rounded-lg md:border md:border-line md:p-6 xl:order-none xl:w-[440px] xl:shrink-0"
             >
               <SectionTitle id="profile-title">Información pública</SectionTitle>
 
-              {/* Edit profile photo: solo escritorio en Figma. Sin backend para subirla (USER-01). */}
-              <div className="hidden items-center gap-4 md:flex">
-                <Avatar
-                  src={user?.avatar_url ?? null}
-                  fallbackSrc={user ? defaultAvatarUrl(user.username) : null}
-                  alt=""
-                  className="size-16"
-                />
-                <button type="button" aria-disabled="true" className={SMALL_BUTTON}>
-                  Cambiar foto
-                </button>
-              </div>
+              <ProfilePhoto photo={photo} fallbackSrc={user ? defaultAvatarUrl(user.username) : null} />
 
               <ProfileField
                 id="settings-display-name"
@@ -134,6 +123,8 @@ export function SettingsPage() {
                 type="email"
                 label="Correo (privado)"
                 autoComplete="email"
+                readOnly
+                aria-describedby="profile-email-note"
                 value={values.email}
                 onChange={handleChange}
                 errorMessage={fieldErrors.email}
@@ -163,19 +154,19 @@ export function SettingsPage() {
                 </p>
               </div>
 
-              <p className="text-xs leading-[1.4] text-fg-placeholder">
-                Esta información aparece en tu perfil público. Tu correo siempre será privado.
+              <p id="profile-email-note" className="text-xs leading-[1.4] text-fg-placeholder">
+                Esta información aparece en tu perfil público. Tu correo siempre será privado y por ahora no se puede cambiar desde aquí.
               </p>
               <PrimaryButton
                 label="Guardar cambios"
                 loadingLabel="Guardando…"
+                loading={saveState.status === 'saving'}
                 disabled={!canSave}
-                aria-describedby="profile-pending"
                 className="h-11 font-medium"
               />
-              <span id="profile-pending">
-                <PendingNote>Pendiente del backend: por ahora no se pueden guardar los cambios ni la foto.</PendingNote>
-              </span>
+              <p role="status" className="empty:hidden text-xs leading-[1.4] text-fg-muted">
+                {saveState.status === 'saved' ? 'Cambios guardados.' : saveState.status === 'error' ? saveState.message : null}
+              </p>
             </form>
             {/* Móvil: sin menú lateral, Privacidad se abre desde aquí. */}
             <button

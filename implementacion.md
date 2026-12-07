@@ -1185,7 +1185,7 @@ Solo existe la sección **"Cuenta y música"**. Componentes: `SettingsNavigation
 - Se quita **"Bio musical"**.
 - "Información pública" añade el **correo** (privado) y **"Cambiar contraseña"**, en lugar de una tarjeta aparte.
 - Las secciones del menú lateral sin diseño ("Perfil público", "Privacidad", "Ayuda") se muestran **deshabilitadas**.
-- Lo que no tiene backend queda como **plantilla**: los campos se pueden editar y validar, pero "Guardar cambios", "Cambiar foto" y la frecuencia están deshabilitados, con la nota "Pendiente del backend".
+- Lo que no tiene backend queda como **plantilla**: los campos se pueden editar y validar, pero "Guardar cambios", "Cambiar foto" y la frecuencia están deshabilitados, con la nota "Pendiente del backend". Desde 2026-12-06 la frecuencia y desde 2026-12-07 el nombre, el usuario y la foto ya se guardan (§10.4).
 - "Vincular Cuenta de Spotify" queda **deshabilitado** hasta el módulo Spotify + Reproductor.
 
 ### 10.2 Rutas y Estructura
@@ -1196,11 +1196,21 @@ Solo existe la sección **"Cuenta y música"**. Componentes: `SettingsNavigation
 
 ```
 features/settings/
-├── models/settings.ts                 # ruta, opciones de frecuencia y validación del perfil
-├── controllers/useSettingsController.ts
+├── models/settings.ts                 # ruta, opciones de frecuencia, validación del perfil y del enlace de la foto
+├── infrastructure/
+│   ├── preferencesApi.ts              # GET/PATCH /users/me/preferences (PREF-01)
+│   └── profileApi.ts                  # PATCH /users/me (USER-01)
+├── services/
+│   ├── preferencesService.ts
+│   └── profileService.ts
+├── controllers/
+│   ├── useSettingsController.ts       # formulario de Información pública y "Guardar cambios"
+│   ├── useProfilePhoto.ts             # "Cambiar foto" por enlace y "Quitar foto"
+│   └── useRecommendationFrequency.ts
 └── views/
     ├── SettingsPage.tsx               # cabecera, columnas y "Información pública"
-    └── SettingsSections.tsx           # SettingsNav, SpotifySection, FrequencySection, ProfileField
+    ├── ProfilePhoto.tsx               # foto, editor del enlace y vista previa
+    └── SettingsSections.tsx           # SettingsNav, SpotifySection, FrequencySection, ProfileField, SMALL_BUTTON
 ```
 
 ### 10.3 Contrato con el Backend
@@ -1210,7 +1220,9 @@ features/settings/
 | Datos del usuario | `GET /auth/me` (ya cargado por `AuthProvider`) | Disponible |
 | Cambiar contraseña | `POST /auth/password/forgot { email }` con el correo del usuario: envía el enlace de recuperación (alternativa aprobada para USER-02) | Disponible |
 | Cerrar sesión (menú lateral) | `POST /auth/logout` | Disponible |
-| Guardar nombre, usuario, correo y foto | — | **USER-01** |
+| Guardar nombre y usuario | `PATCH /users/me` con solo los campos que cambiaron (`settings/services/profileService.ts`) | Disponible (2026-12-07) |
+| Cambiar o quitar la foto | `PATCH /users/me { avatar_url }` con un enlace, o `null` para volver al robot | Disponible (2026-12-07). Subir archivos: **USER-06** |
+| Cambiar el correo | `POST /users/me/email` y `/users/me/email/confirm` | Pendiente en el frontend (el correo es de solo lectura) |
 | Cambiar la contraseña con sesión iniciada | — | **USER-02** |
 | Frecuencia de recomendaciones | `GET` / `PATCH /users/me/preferences` (`settings/services/preferencesService.ts`) | Disponible (2026-12-06). El backend solo la guarda |
 | Vincular Spotify | API de Spotify (PKCE) | Módulo Spotify + Reproductor |
@@ -1221,7 +1233,7 @@ features/settings/
 2. **ProfileField**: caja de 48 px con la etiqueta dentro (Caption/10) y el valor (Body/13), como en Figma. Figma solo define el estado por defecto; el foco y el error reutilizan los bordes del `TextInput` (text/primary y brand/accent).
 3. **"Cambiar contraseña"** usa el botón pequeño de Figma (Variant=Button, alto 32, el mismo que "Cambiar foto") y anuncia el mensaje del backend con `aria-live`. **Bloqueo contra clics accidentales** (petición del propietario, 2026-11-13): tras cada clic queda deshabilitado 5 s (`PASSWORD_RESET_COOLDOWN_SECONDS`) con la cuenta atrás "Espera N s"; una referencia lo bloquea en el mismo instante, así que varios clics seguidos envían una sola petición. El backend, además, emite como máximo **3 enlaces por usuario y hora** (`maxEmailTokensPerHour` en `account_email_service.go`) e ignora los demás sin avisar (responde igual); la ayuda lo indica ("hasta 3 por hora").
 4. **Colocación por tamaño:**
-   - Móvil: una columna, como en Figma (sin menú lateral y sin "Cambiar foto", que Figma no muestra en móvil).
+   - Móvil: una columna, como en Figma, sin menú lateral. "Cambiar foto" sí se muestra (Figma no lo tiene en móvil; decisión del propietario, 2026-12-07).
    - De 768 a 1279 px: menú lateral más una columna, con **"Información pública" primero** (petición del propietario, 2026-11-13) y después "Tu cuenta de música" y "Frecuencia", porque a 1024 px la columna central de Figma quedaría de unos 136 px.
    - Desde 1280 px: las tres columnas de Figma (menú de 192, contenido y tarjeta de 440).
 5. **Colores:**
@@ -1232,6 +1244,9 @@ features/settings/
    - círculo de la opción no elegida (`border/default-7`) → `border-fg-placeholder`.
 6. **Recursos de Figma** (`src/assets/icons`): `arrow-left-20.svg`, `circle-minus-16.svg` y `radio-checked-16.svg`, pintados con `MaskIcon` para que tomen el color del tema. El logo de Spotify reutiliza `assets/brand/spotify-logo.png`.
 7. El **MiniPlayer** de Figma no se muestra: llega con el módulo Spotify + Reproductor.
+8. **Guardar el perfil (USER-01, 2026-12-07):** `profileChanges` envía solo lo que cambió, ya normalizado como el backend; así un username en su espera de 30 días no bloquea un cambio de nombre. El nombre vacío y los usernames reservados se rechazan en el cliente. El `409` muestra "Ese nombre de usuario ya está en uso." y el `429` "Solo puedes cambiar tu usuario una vez cada 30 días. Podrás cambiarlo de nuevo el <fecha>." (fecha tomada del mensaje del backend), ambos en "Usuario" hasta que se edite. Con `200`, el perfil devuelto sustituye al de la sesión con `updateUser` de `AuthContext` (decisión del propietario), así que la Navbar se actualiza sin pedir `/auth/me`.
+9. **Foto por enlace** (decisión del propietario, 2026-12-07; diseño propio, Figma solo tiene "Cambiar foto"): el botón abre debajo un recuadro con el campo "Enlace de la imagen", la vista previa, "Usar esta foto", "Cancelar" y, si la foto no es el robot, "Quitar foto (volver al robot)". El enlace se valida como el backend (http(s), con host, hasta 2048 caracteres) y además debe cargar en la vista previa. Enter guarda, Escape cancela y el foco vuelve a "Cambiar foto". Se muestra también en móvil (decisión del propietario).
+10. **Correo:** se muestra como solo lectura hasta implementar su cambio con confirmación.
 
 ### 10.5 Accesibilidad
 
@@ -1243,7 +1258,8 @@ features/settings/
 
 ### 10.6 Limitaciones Conocidas
 
-- **USER-01:** no se puede guardar el nombre, el usuario, el correo ni la foto.
+- **USER-01:** el correo todavía no se puede cambiar desde Configuración.
+- **USER-06:** la foto solo se puede poner con un enlace; no se puede subir desde el dispositivo.
 - **USER-02:** no se puede cambiar la contraseña con la actual; se usa el enlace por correo.
 - **PREF-01:** la frecuencia se guarda en el servidor, pero el backend todavía no la usa para generar recomendaciones (sin aviso en pantalla, decisión del propietario 2026-12-06).
 - **Spotify:** la vinculación llega con el módulo Spotify + Reproductor.
@@ -1722,3 +1738,4 @@ Además: probar las rutas del módulo con el backend en marcha (`pnpm dev`), rev
 | 2026-12-04 | Fichas sin cabecera gris: `shared/hooks/useImagePreload.ts` precarga la portada al pasar el cursor o tocar una fila o tarjeta (`MusicRow`, `MusicCard`), y cada ficha mantiene su esqueleto hasta que la portada carga (como mucho 3 s). En modo claro, el fondo difuminado de `MusicHero` pasa del 16 % al 45 % de opacidad para que se note la portada; el modo oscuro sigue igual. |
 | 2026-12-04 | El logo de Iniciar sesión, Registrarse, recuperación, restablecer contraseña y verificación de correo lleva a `/` (la landing sin sesión), con `aria-label` "Junkbox, ir a la página principal" (`auth/views/AuthLayout.tsx`, decisión del propietario, no está en Figma). Verificado: login a 1440 claro, registro a 390 oscuro y recuperación llegan a la landing, sin errores en consola. |
 | 2026-12-06 | Cambios del backend (USER-01, USER-03, PREF-01): el registro exige el nombre público y rechaza `search`/`suggestions`; el avatar por defecto lo pone el backend (el registro ya no lo envía y `avatar_url`/`display_name` son `string`); la frecuencia se lee con `GET` y se guarda con `PATCH /users/me/preferences` (capas nuevas `settings/infrastructure/preferencesApi.ts` y `settings/services/preferencesService.ts`; `httpClient` admite `PATCH`), con cambio inmediato que se revierte si falla, y se borra la clave vieja del navegador. Verificado: registro sin nombre o con `search` no envía la petición y muestra el error en el campo; registro completo `201` sin `avatar_url` (1440 claro y 390 oscuro). Verificado contra el servidor (1440 claro y 390 oscuro): carga con `GET`, al elegir "Diario" el `PATCH` responde 200 y muestra "Preferencia guardada.", sigue marcada al recargar, si el guardado falla vuelve a la opción anterior con el mensaje de error, y la clave vieja del navegador se borra. Sin errores en la consola. |
+| 2026-12-07 | Configuración · Información pública (USER-01): "Guardar cambios" guarda el nombre y el usuario con `PATCH /users/me` (solo lo que cambió; `409` y `429` en el campo "Usuario"); "Cambiar foto" con enlace, vista previa y "Quitar foto", también en móvil; el correo queda de solo lectura. `AuthContext` expone `updateUser`. Capas nuevas `settings/infrastructure/profileApi.ts`, `settings/services/profileService.ts`, `controllers/useProfilePhoto.ts` y `views/ProfilePhoto.tsx`. Verificado contra el servidor (1440 claro y 390 oscuro): nombre vacío bloqueado, nombre guardado, username ocupado, reservado, cambiado y bloqueado por 30 días con su fecha, enlace inválido, imagen que no carga, foto guardada (se actualiza en la Navbar y sigue tras recargar) y quitada. Sin errores en la consola. Nueva solicitud USER-06 (subir la foto). |
