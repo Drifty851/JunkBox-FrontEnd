@@ -160,18 +160,39 @@ SEARCH-01 a SEARCH-04 se resolvieron en el backend (2026-11-17). Desde el 2026-1
 
 **Figma:** Configuración, Móvil `14244:53364` / `14263:24792`, Escritorio `14244:53464` / `14263:24903`.
 
-**Endpoints que usa:** `GET /auth/me`, `POST /auth/password/forgot` (cambio de contraseña por correo), `POST /auth/logout`, `GET`/`PATCH /users/me/preferences` (frecuencia, desde 2026-12-06).
+**Endpoints que usa:** `GET /auth/me`, `POST /auth/password/forgot` (cambio de contraseña por correo), `POST /auth/logout`, `GET`/`PATCH /users/me/preferences` (frecuencia, desde 2026-12-06), `PATCH /users/me` (nombre, usuario y foto por enlace, desde 2026-12-07).
 
 ### USER-01 · Editar el perfil
-- **Estado:** Resuelta en el backend (commit `4aa2b18`, 2026-12-03) · **Pendiente en el frontend:** Configuración.
+- **Estado:** Resuelta en el backend (commit `4aa2b18`, 2026-12-03) · **Parcial en el frontend:** falta el cambio de correo.
 - **Contrato:** `PATCH /users/me`, `POST /users/me/email` y `POST /users/me/email/confirm` (ver §1 y `Backend/junkbox-backend/docs/solicitudes.md`).
-- **Ya hecho en el frontend (2026-12-06):** el registro exige el nombre público y rechaza los usernames reservados `search` y `suggestions`.
-- **Falta en el frontend:** "Guardar cambios" con `PATCH /users/me` (solo los campos que cambiaron, `409` junto al username, `429` con su fecha); "Cambiar foto" con una URL; cambio de correo y la ruta `/confirmar-correo` (token en `#token=`; con `200` se cierra la sesión local y se va al login).
+- **Ya hecho en el frontend:**
+  - 2026-12-06: el registro exige el nombre público y rechaza los usernames reservados `search` y `suggestions`.
+  - 2026-12-07: "Guardar cambios" envía con `PATCH /users/me` solo el nombre y el usuario que cambiaron (`409` y `429` junto al campo "Usuario", con la fecha en español). "Cambiar foto" guarda un enlace a una imagen y "Quitar foto" envía `avatar_url: null`. Para subir archivos se pide USER-06.
+- **Falta en el frontend:** cambio de correo y la ruta `/confirmar-correo` (token en `#token=`; con `200` se cierra la sesión local y se va al login). Mientras tanto el correo se muestra como solo lectura.
 
 ### USER-02 · Cambiar la contraseña con sesión iniciada
 - **Estado:** Resuelta en el backend (commit `7162ec3`, 2026-12-04) · **Pendiente en el frontend.**
 - **Contrato:** `POST /auth/password/change` (ver §1). Cierra todas las sesiones y devuelve un par de tokens nuevo; tarda hasta 1,5 s.
 - **Falta en el frontend:** formulario con la contraseña actual y la nueva en lugar del enlace por correo; guardar los tokens nuevos; tratar el `401 "la contraseña actual es incorrecta"` como error del campo (no como sesión expirada); con `429`, bloquear el envío durante `Retry-After`.
+
+### USER-06 · Subir la foto de perfil desde el dispositivo
+- **Estado:** Pendiente · **Responsable:** Backend · **Bloqueante:** no (hay alternativa).
+- **Qué pasa:** `PATCH /users/me` solo acepta `avatar_url` como enlace http(s). Un usuario normal no tiene su foto publicada en internet, así que no puede poner la suya: lo esperado es elegir una imagen de la galería o de la computadora.
+- **Qué se pide:** `POST /api/v1/users/me/avatar` con Bearer y `multipart/form-data`, campo `file`.
+  - Formatos: JPEG, PNG y WebP (comprobar el tipo real por el contenido, no solo por la extensión o el `Content-Type`).
+  - Tamaño máximo: 5 MB (o el que el backend prefiera; el frontend lo replicará).
+  - Recomendado: recortar al centro en cuadrado y redimensionar (por ejemplo, 512×512) para no servir originales pesados; el avatar se muestra en círculos de 28 a 64 px.
+  - Guardar el archivo donde el backend decida (volumen o almacenamiento de objetos) y servirlo por HTTP(S) con una URL pública y estable que funcione también detrás de Envoy (Kubernetes) y en `localhost:8080`.
+  - Al subir una foto nueva, la anterior puede borrarse.
+- **Respuesta:** `200 UserProfile` con `avatar_url` apuntando a la imagen subida (el mismo cuerpo que `PATCH /users/me`).
+- **Errores:**
+  - `400` sin archivo o formato no admitido ("formato de imagen no admitido; usa JPEG, PNG o WebP").
+  - `413` archivo demasiado grande ("la imagen no puede superar 5 MB").
+  - `401` sin sesión.
+  - Opcional: `429` si se suben demasiadas en poco tiempo, con `Retry-After`.
+- **Quitar la foto:** no hace falta nada nuevo; `PATCH /users/me { "avatar_url": null }` ya vuelve al robot.
+- **Alternativa en el frontend (implementada, 2026-12-07):** "Cambiar foto" pide pegar el enlace de una imagen, con vista previa; solo se guarda si la imagen carga.
+- **Impacto en el frontend:** cuando exista, "Cambiar foto" abrirá el selector de archivos (`<input type="file" accept="image/jpeg,image/png,image/webp">`) con la misma vista previa; el campo del enlace puede quedarse como opción secundaria o retirarse (decisión del propietario).
 
 ### USER-04 · Cuentas antiguas con username inválido
 - **Estado:** Pendiente · **Responsable:** Backend · **Bloqueante:** no.
@@ -420,3 +441,4 @@ Decisión del propietario (2026-11-15): **mi perfil** (`/perfil`) sin bio. Despu
 | 2026-12-04 | CAT-01 resuelta para lo que necesitaban las fichas: el frontend dejó la cascada y usa `GET /music/artists/{id}/albums|tracks` y el completado de `GET /music/albums/{id}`. La sincronización completa del catálogo sigue fuera de alcance, como indicó el backend. |
 | 2026-12-04 | Nueva: HOME-07 (`album_id` y `artist_id` en `GET /home`). Mientras tanto, el Buscador vacío pide el detalle de 12 canciones. |
 | 2026-12-06 | Revisión del backend (commits `4aa2b18` a `a28fe2c`). **Resueltas y retiradas: USER-03** (el backend asigna el robot; el registro ya no lo envía y `avatar_url`/`display_name` nunca son `null`) **y PREF-01** (el frontend guarda la frecuencia con `GET`/`PATCH /users/me/preferences` y descarta lo guardado en el navegador; el backend todavía no la usa). USER-01 y USER-02, resueltas en el backend y pendientes en Configuración; el registro ya exige el nombre público. §1 suma los endpoints nuevos y `PATCH`. Las migraciones 16 a 19 ya están aplicadas y la frecuencia se probó contra el servidor. |
+| 2026-12-07 | USER-01 en Configuración: nombre, usuario y foto por enlace con `PATCH /users/me` (falta el cambio de correo). **Nueva USER-06:** subir la foto de perfil desde el dispositivo (`POST /users/me/avatar`, `multipart/form-data`). |
