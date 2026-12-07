@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react'
+import { Link } from 'react-router'
 import { JunkboxLogo } from '../../../shared/ui/JunkboxLogo'
 import { ThemeToggle } from '../../../shared/ui/ThemeToggle'
 import { cn } from '../../../shared/utils/cn'
@@ -44,7 +45,14 @@ export function AuthLayout({ title, description, density, children, footer, show
           isLogin ? 'gap-6' : 'gap-4',
         )}
       >
-        <JunkboxLogo />
+        {/* El logo lleva a / (la landing sin sesión). Decisión del propietario, 2026-12-04; no está en Figma. */}
+        <Link
+          to="/"
+          aria-label="Junkbox, ir a la página principal"
+          className="rounded focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-fg"
+        >
+          <JunkboxLogo />
+        </Link>
 
         <header className="flex w-full flex-col gap-2 text-center">
           <h1 className="text-heading-sm font-bold text-fg md:text-heading">{title}</h1>
