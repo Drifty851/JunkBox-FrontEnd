@@ -19,8 +19,8 @@ const SMALL_BUTTON =
  * 14244:53464 (claro) / 14263:24903 (oscuro). Solo la sección "Cuenta y música".
  * Cambios del propietario respecto a Figma (2026-11-13): sin "Bio musical"; "Información pública"
  * añade el correo (privado) y "Cambiar contraseña".
- * Sin backend: guardar el perfil y la foto (USER-01). La frecuencia se guarda en el navegador hasta
- * PREF-01. "Privacidad" (`?seccion=privacidad`, 2026-12-02) muestra "Eliminar cuenta" (USER-05); en
+ * Sin conectar todavía: guardar el perfil y la foto (USER-01, ya resuelta en el backend). La
+ * frecuencia se guarda en el servidor (PREF-01). "Privacidad" (`?seccion=privacidad`, 2026-12-02) muestra "Eliminar cuenta" (USER-05); en
  * móvil, sin menú lateral, se llega con el enlace del final.
  */
 export function SettingsPage() {

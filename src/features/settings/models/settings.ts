@@ -18,8 +18,19 @@ export interface ProfileFormValues {
   email: string
 }
 
-/** Opciones de "Frecuencia de recomendaciones" (Figma · FrequencyOption). Sin backend: PREF-01. */
+/**
+ * Opciones de "Frecuencia de recomendaciones" (Figma · FrequencyOption). Mismos valores que
+ * domain.RecommendationFrequencies del backend (PREF-01).
+ */
 export type RecommendationFrequency = 'weekly' | 'every_3_days' | 'daily' | 'never'
+
+/**
+ * domain.UserPreferences: GET y PATCH /users/me/preferences (PREF-01, commit a28fe2c). Por ahora
+ * el backend solo la guarda: todavía no cambia cuándo se generan las recomendaciones.
+ */
+export interface UserPreferences {
+  recommendation_frequency: RecommendationFrequency
+}
 
 export const FREQUENCY_OPTIONS: readonly { value: RecommendationFrequency; label: string }[] = [
   { value: 'weekly', label: 'Semanal [Por defecto]' },

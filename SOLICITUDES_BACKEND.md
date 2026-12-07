@@ -6,7 +6,7 @@ Registro, por módulo del frontend, de los cambios, aclaraciones o capacidades q
 
 > **El backend es de solo lectura para el frontend.** Ningún cambio de esta lista lo hace el equipo de frontend. Cada solicitud se entrega a quien desarrolla el backend para que la apruebe e implemente (CLAUDE.md §2 y §11).
 
-**Última revisión:** 2026-11-19 (backend hasta el commit `2117b07`, "feat: Atender SEARCH-04: Implementar búsqueda de usuarios."). El backend registra sus respuestas a estas solicitudes en `Backend/junkbox-backend/docs/solicitudes.md`.
+**Última revisión:** 2026-12-06 (backend hasta el commit `a28fe2c`, "feat: Atender solicitud PREF-01: Implementar endpoint para ajustar la frecuencia de las recomendaciones."). El backend registra sus respuestas a estas solicitudes en `Backend/junkbox-backend/docs/solicitudes.md`.
 
 **Fuentes consultadas (solo lectura):**
 - `Backend/junkbox-backend/internal/adapters/primary/http/router.go`: rutas y CORS.
@@ -50,7 +50,7 @@ Registro, por módulo del frontend, de los cambios, aclaraciones o capacidades q
 | Método | Ruta | Auth | Body | Respuesta |
 |---|---|---|---|---|
 | `GET` | `/healthz` (sin prefijo) | — | — | `200 ok` |
-| `POST` | `/auth/register` | — | `{username, email, password, display_name?, avatar_url?, terms_accepted}`; `terms_accepted` es **obligatorio** (commit `560b33f`) | `201 AuthResponse` · `400 "debes aceptar los Términos de Servicio y la Política de Privacidad"` si es `false` o falta |
+| `POST` | `/auth/register` | — | `{username, email, password, display_name, avatar_url?, terms_accepted}`; `display_name` es **obligatorio** desde USER-01 (commit `4aa2b18`) y `terms_accepted` desde el commit `560b33f`. Sin `avatar_url`, el backend guarda el robot de DiceBear del username (USER-03) | `201 AuthResponse` · `400 "username, email, password y display_name son requeridos"` · `400 "debes aceptar los Términos de Servicio y la Política de Privacidad"` · `400 el username "search" está reservado` (también `suggestions`) |
 | `POST` | `/auth/login` | — | `{identifier, password}`; `identifier` admite email o username | `200 AuthResponse` |
 | `POST` | `/auth/refresh` | `Bearer <access anterior>` (puede estar expirado) | `{refresh_token}` | `200 {access_token, refresh_token, expires_in}` |
 | `GET` | `/auth/me` | Bearer | — | `200 UserProfile` |
@@ -76,6 +76,10 @@ Registro, por módulo del frontend, de los cambios, aclaraciones o capacidades q
 | `GET` · `PUT` · `DELETE` | `/comments/{id}/replies` · `/comments/{id}` | Bearer | `?limit=&cursor=` · `{content}` | Respuestas paginadas · editar o borrar solo el autor (`403`) |
 | `GET` | `/users/suggestions` | Bearer | `?limit=1..50` (10) | `200 {limit, computed_at \| null, users: [{id, username, display_name, avatar_url, reason: {type, text, common_count, artists, similarity}}]}` (HOME-05, commit `7523d54`) |
 | `GET` | `/users/search` | Bearer | `?q=` (obligatorio, hasta 100) `&limit=1..50` (20) | `200 {query, count, results: [{id, username, display_name, avatar_url, followed_by_me}]}` (SEARCH-04, commit `2117b07`). Excluye a quien busca |
+| `PATCH` | `/users/me` (USER-01) | Bearer | `{display_name?, username?, avatar_url?}`; un campo ausente no cambia; `avatar_url: null` o `""` vuelve al robot (USER-03) | `200 UserProfile` · `400` · `409 "el username ya está registrado"` · `429` si cambió el username hace menos de 30 días (`Retry-After`) |
+| `POST` | `/users/me/email` · `/users/me/email/confirm` (USER-01) | Bearer · — (token del correo) | `{email, password}` · `{token}` | `200 {message}` · `401 "credenciales inválidas"` / `"token inválido o expirado"` · `409 "el email ya está registrado"` · `429` (3 por hora). Al confirmar se cierran todas las sesiones |
+| `POST` | `/auth/password/change` (USER-02) | Bearer | `{current_password, new_password}` | `200 {message, access_token, refresh_token, expires_in}` (cierra todas las sesiones y entrega un par nuevo) · `400` · `401 "la contraseña actual es incorrecta"` · `429` tras 5 fallos en una hora (`Retry-After`) |
+| `GET` · `PATCH` | `/users/me/preferences` (PREF-01) | Bearer | `{recommendation_frequency: "weekly"\|"every_3_days"\|"daily"\|"never"}` (`PATCH` parcial) | `200 {recommendation_frequency}` (`"weekly"` si nunca se guardó) · `400` valor inválido o `null`. **Solo se guarda: todavía no cambia las recomendaciones** |
 
 **`AuthResponse`:** `{ access_token, refresh_token, expires_in, user: UserProfile }`
 **`UserProfile`:** `{ id, username, email, display_name | null, avatar_url | null, email_verified, created_at }`. `email_verified` es nuevo en el commit `51ec315`; los usuarios seed vienen verificados.
@@ -156,30 +160,20 @@ SEARCH-01 a SEARCH-04 se resolvieron en el backend (2026-11-17). Desde el 2026-1
 
 **Figma:** Configuración, Móvil `14244:53364` / `14263:24792`, Escritorio `14244:53464` / `14263:24903`.
 
-**Endpoints que usa:** `GET /auth/me`, `POST /auth/password/forgot` (cambio de contraseña por correo), `POST /auth/logout`.
+**Endpoints que usa:** `GET /auth/me`, `POST /auth/password/forgot` (cambio de contraseña por correo), `POST /auth/logout`, `GET`/`PATCH /users/me/preferences` (frecuencia, desde 2026-12-06).
+
+> **Aviso (2026-12-06): la base local no tiene las migraciones 16 a 19.** El servidor ya corre el código de USER-01 a PREF-01, pero `POST /auth/login`, `GET /auth/me`, `GET /feed` y `GET /users/me/preferences` responden `500 "error interno"` para cualquier cuenta (también las del seed). `POST /auth/register` sí responde `201`. Se pide aplicar `20261203000016_user_profile_edit.sql` a `20261205000019_user_preferences.sql`. Mientras tanto, la app cierra la sesión al recargar.
 
 ### USER-01 · Editar el perfil
-- **Estado:** Pendiente · **Responsable:** Backend · **Bloqueante:** no.
-- **Qué pasa:** Configuración permite cambiar el nombre visible (puede repetirse entre usuarios), el username, el correo y la foto. No existe ningún endpoint para actualizar el usuario.
-- **Qué se pide:**
-  - Endpoint: `PUT /api/v1/users/me` (o `PATCH` si se añade al CORS), con Bearer.
-  - Request (todos opcionales): `{ display_name?: string | null, username?: string, avatar_url?: string | null }` con las mismas reglas que el registro.
-  - Response: `200 UserProfile`.
-  - Errores: `400` validación · `401` · `409 "el username ya está registrado"`.
-  - El **correo** conviene cambiarlo con verificación: `POST /api/v1/users/me/email { email, password }` → envía un enlace al nuevo correo y solo se aplica al confirmarlo.
-- **Alternativa en el frontend:** los campos se muestran con los datos actuales, y "Guardar cambios" y "Cambiar foto" quedan deshabilitados con la nota "Pendiente del backend".
+- **Estado:** Resuelta en el backend (commit `4aa2b18`, 2026-12-03) · **Pendiente en el frontend:** Configuración.
+- **Contrato:** `PATCH /users/me`, `POST /users/me/email` y `POST /users/me/email/confirm` (ver §1 y `Backend/junkbox-backend/docs/solicitudes.md`).
+- **Ya hecho en el frontend (2026-12-06):** el registro exige el nombre público y rechaza los usernames reservados `search` y `suggestions`.
+- **Falta en el frontend:** "Guardar cambios" con `PATCH /users/me` (solo los campos que cambiaron, `409` junto al username, `429` con su fecha); "Cambiar foto" con una URL; cambio de correo y la ruta `/confirmar-correo` (token en `#token=`; con `200` se cierra la sesión local y se va al login).
 
 ### USER-02 · Cambiar la contraseña con sesión iniciada
-- **Estado:** Pendiente · **Responsable:** Backend · **Bloqueante:** no.
-- **Qué pasa:** solo existe el restablecimiento por correo.
-- **Qué se pide:** `POST /api/v1/auth/password/change { current_password, new_password }` con Bearer → `200 { message }`. `401` si la actual no coincide, `400` si la nueva no cumple `validatePassword`. Opcional: cerrar las demás sesiones.
-- **Alternativa en el frontend (decisión del propietario):** "Cambiar contraseña" envía el enlace de recuperación (`/auth/password/forgot`) al correo del usuario.
-
-### USER-03 · Avatar por defecto
-- **Estado:** Pendiente · **Responsable:** Backend · **Bloqueante:** no.
-- **Qué pasa:** el propietario quiere el robot (DiceBear `bottts`, como los usuarios seed) para toda cuenta nueva. El backend guarda `avatar_url = NULL` si no se envía.
-- **Qué se pide:** asignar `https://api.dicebear.com/7.x/bottts/svg?seed=<username>` cuando el registro no trae `avatar_url`, o confirmar que basta con que lo envíe el frontend.
-- **Alternativa en el frontend (implementada, §5):** el registro envía esa URL en `avatar_url`, y `Avatar` la usa como respaldo si `avatar_url` es null o no carga.
+- **Estado:** Resuelta en el backend (commit `7162ec3`, 2026-12-04) · **Pendiente en el frontend.**
+- **Contrato:** `POST /auth/password/change` (ver §1). Cierra todas las sesiones y devuelve un par de tokens nuevo; tarda hasta 1,5 s.
+- **Falta en el frontend:** formulario con la contraseña actual y la nueva en lugar del enlace por correo; guardar los tokens nuevos; tratar el `401 "la contraseña actual es incorrecta"` como error del campo (no como sesión expirada); con `429`, bloquear el envío durante `Retry-After`.
 
 ### USER-04 · Cuentas antiguas con username inválido
 - **Estado:** Pendiente · **Responsable:** Backend · **Bloqueante:** no.
@@ -202,15 +196,6 @@ SEARCH-01 a SEARCH-04 se resolvieron en el backend (2026-11-17). Desde el 2026-1
   - `401` sin sesión.
 - **Alternativa en el frontend (implementada):** la sección y la ventana de confirmación están completas, pero `ACCOUNT_DELETION_AVAILABLE = false` (`FrontEnd/src/features/settings/models/settings.ts`): al confirmar se avisa "Pendiente del backend" y no se borra nada.
 - **Impacto en el frontend:** cuando exista, poner `ACCOUNT_DELETION_AVAILABLE = true`. La llamada ya está en `auth/infrastructure/authApi.ts` (`deleteAccount`); al terminar se cierra la sesión y se vuelve a la landing.
-
-### PREF-01 · Frecuencia de recomendaciones
-- **Estado:** Pendiente · **Responsable:** Backend y Producto · **Bloqueante:** no.
-- **Qué pasa:** Configuración tiene "Frecuencia de recomendaciones" (Semanal por defecto, Cada 3 días, Diario, Nunca). No hay dónde guardarla.
-- **Qué se pide:** `GET`/`PUT /api/v1/users/me/preferences` → `{ recommendation_frequency: "weekly" | "every_3_days" | "daily" | "never" }`.
-- **Por qué urge (2026-12-01):** es parte de la subetapa 1.3.5 ("Recomendaciones y sus frecuencias funcionales"). Además de guardarla, el motor de recomendaciones debería respetarla (con "Nunca" no se generan; CU-17 y CU-18 A1).
-- **Errores esperados:** `400` si el valor no es uno de los cuatro · `401` sin sesión.
-- **Alternativa en el frontend (implementada, TEMPORAL, decisión del propietario 2026-12-01):** la elección se guarda en el navegador, por usuario (`settings/controllers/useRecommendationFrequency.ts`), y se recuerda al volver. No llega al servidor ni cambia las recomendaciones.
-- **Impacto en el frontend:** cuando exista, solo cambia `useRecommendationFrequency.ts` (leer con GET al abrir Configuración y guardar con PUT al elegir).
 
 ---
 
@@ -436,3 +421,4 @@ Decisión del propietario (2026-11-15): **mi perfil** (`/perfil`) sin bio. Despu
 | 2026-12-02 | Nueva: USER-05 (eliminar la cuenta con `DELETE /users/me` y contraseña; se borra todo lo del usuario). El frontend ya tiene la interfaz en Configuración · Privacidad. |
 | 2026-12-04 | CAT-01 resuelta para lo que necesitaban las fichas: el frontend dejó la cascada y usa `GET /music/artists/{id}/albums|tracks` y el completado de `GET /music/albums/{id}`. La sincronización completa del catálogo sigue fuera de alcance, como indicó el backend. |
 | 2026-12-04 | Nueva: HOME-07 (`album_id` y `artist_id` en `GET /home`). Mientras tanto, el Buscador vacío pide el detalle de 12 canciones. |
+| 2026-12-06 | Revisión del backend (commits `4aa2b18` a `a28fe2c`). **Resueltas y retiradas: USER-03** (el backend asigna el robot; el registro ya no lo envía y `avatar_url`/`display_name` nunca son `null`) **y PREF-01** (el frontend guarda la frecuencia con `GET`/`PATCH /users/me/preferences` y descarta lo guardado en el navegador; el backend todavía no la usa). USER-01 y USER-02, resueltas en el backend y pendientes en Configuración; el registro ya exige el nombre público. §1 suma los endpoints nuevos y `PATCH`. Aviso: la base local no tiene las migraciones 16 a 19 (login, `/auth/me` y `/feed` responden 500). |

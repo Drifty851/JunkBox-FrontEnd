@@ -33,7 +33,8 @@ export class NetworkError extends Error {
 }
 
 interface RequestOptions {
-  method?: 'GET' | 'POST' | 'PUT' | 'DELETE'
+  /** PATCH lo admite el CORS del backend desde USER-01 (commit 4aa2b18). */
+  method?: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE'
   body?: unknown
   accessToken?: string | null
   signal?: AbortSignal

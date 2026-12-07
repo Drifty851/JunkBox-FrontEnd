@@ -166,13 +166,19 @@ export function SpotifySection({ link }: SpotifySectionProps) {
 
 /**
  * "Frecuencia de recomendaciones" (Figma · RecommendationFrequency, FrequencyOption 14296:4240 /
- * 14296:4283). La elección se guarda con `useRecommendationFrequency` (en el navegador hasta
- * PREF-01). Móvil: rejilla 2×2 de 32 px y texto 11; escritorio: lista de 48 px y texto 14.
+ * 14296:4283). La elección se guarda en el servidor con `useRecommendationFrequency` (PREF-01);
+ * las opciones se bloquean mientras carga. Móvil: rejilla 2×2 de 32 px y texto 11;
+ * escritorio: lista de 48 px y texto 14.
  */
 export function FrequencySection() {
   const frequency = useRecommendationFrequency()
+  // Solo se deshabilita al cargar: deshabilitar al guardar quitaría el foco del radio elegido.
   return (
-    <fieldset className="flex w-full min-w-0 flex-col gap-2 md:gap-3">
+    <fieldset
+      disabled={frequency.loading}
+      aria-busy={frequency.loading || frequency.saving || undefined}
+      className="flex w-full min-w-0 flex-col gap-2 md:gap-3"
+    >
       <legend className={cn(SECTION_TITLE, 'mb-2 md:mb-3')}>Frecuencia de recomendaciones</legend>
       <p className="hidden text-sm leading-[1.4] text-fg-soft md:block">
         Elige cuándo recibir nuevos descubrimientos. Tu ritmo, tus reglas.
@@ -184,7 +190,7 @@ export function FrequencySection() {
             <label
               key={option.value}
               className={cn(
-                'flex h-8 cursor-pointer items-center gap-2 rounded-lg border px-2 text-[11px] leading-[1.4] text-fg has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-fg md:h-12 md:px-3 md:text-sm',
+                'flex h-8 cursor-pointer items-center has-[:disabled]:cursor-default gap-2 rounded-lg border px-2 text-[11px] leading-[1.4] text-fg has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-fg md:h-12 md:px-3 md:text-sm',
                 selected ? 'border-action font-medium' : 'border-line hover:border-fg-placeholder',
               )}
             >
@@ -207,7 +213,7 @@ export function FrequencySection() {
         })}
       </div>
       <p role="status" className="min-h-4 text-[11px] leading-[1.4] text-fg-placeholder">
-        {frequency.saved && 'Preferencia guardada.'}
+        {frequency.message ?? (frequency.saved && 'Preferencia guardada.')}
       </p>
     </fieldset>
   )

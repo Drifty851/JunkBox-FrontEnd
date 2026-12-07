@@ -270,8 +270,8 @@ Referencia: `junkbox-backend/README.md` §API REST (endpoints 2 a 6) e `implemen
 
 | Campo de Figma | Campo de API | Normalización (igual que el backend) |
 |---|---|---|
-| Nombre público | `display_name` (opcional) | `trim`. Si está vacío, **no se envía**. |
-| Nombre de usuario | `username` | `trim` + minúsculas. |
+| Nombre público | `display_name` (**obligatorio** desde USER-01, 2026-12-06) | `trim`. Vacío: "Introduce tu nombre público." y no se envía la petición. |
+| Nombre de usuario | `username` | `trim` + minúsculas. `search` y `suggestions` están reservados: "Ese nombre de usuario está reservado." |
 | Correo electrónico | `email` | `trim` + minúsculas. |
 | Contraseña | `password` | Sin cambios. |
 | Acepto los términos… | `terms_accepted` (obligatorio desde el 2026-11-12) | Se envía el valor de la casilla; el backend guarda fecha y versión. |
@@ -320,7 +320,7 @@ Cuando un campo falla, el input pasa al estado **Error** de Figma (borde `brand/
 6. **Pie legal:** en móvil sigue a AuthFooter (separación 24 en Login, 16 en Registro). En escritorio baja al fondo de la página (`md:mt-auto`), como en los frames de escritorio de Login.
 7. **Barra de estado y HomeIndicator** de los frames móviles simulan el teléfono y no se implementan.
 8. **`/` fue una página temporal** (`SessionPlaceholderPage`) hasta el módulo Inicio, que la sustituyó (2026-11-04). El cierre de sesión pasó al menú del avatar (§5).
-9. **Avatar por defecto:** el registro envía `avatar_url` con el robot de DiceBear (`bottts`, semilla = username), el mismo estilo que los usuarios seed. El backend no asigna ninguno (USER-03). Ver §5.
+9. **Avatar por defecto:** desde USER-03 (2026-12-06) el registro ya no envía `avatar_url`; el backend guarda el robot de DiceBear (`bottts`, semilla = username). Ver §5.
 
 ### 3.7 Accesibilidad
 
@@ -636,9 +636,8 @@ Cambios pedidos por el propietario el 2026-11-06, implementados como propuestas 
 ### 5.2 Avatar por defecto
 
 - `shared/utils/defaultAvatar.ts` → `https://api.dicebear.com/7.x/bottts/svg?seed=<username>`: el mismo robot que los usuarios seed, siempre igual para cada cuenta.
-- El **registro** lo envía en `avatar_url` (campo que el backend ya acepta).
-- `Avatar` lo usa como **respaldo** (`fallbackSrc`) si `avatar_url` es null o no carga; en las reseñas, con el username del autor.
-- Pendiente del backend: asignarlo en el servidor (USER-03).
+- Desde USER-03 (backend `62fb4b3`) lo asigna **el backend** a toda cuenta sin foto, y `avatar_url` y `display_name` ya nunca llegan como `null` (tipos `string` en `UserProfile` y `ReviewAuthor`). El registro dejó de enviarlo.
+- `Avatar` lo sigue usando como **respaldo** (`fallbackSrc`) solo cuando la imagen no carga (por ejemplo, si DiceBear no responde).
 
 ### 5.3 Términos y documentos legales
 
@@ -1213,7 +1212,7 @@ features/settings/
 | Cerrar sesión (menú lateral) | `POST /auth/logout` | Disponible |
 | Guardar nombre, usuario, correo y foto | — | **USER-01** |
 | Cambiar la contraseña con sesión iniciada | — | **USER-02** |
-| Frecuencia de recomendaciones | — | **PREF-01** |
+| Frecuencia de recomendaciones | `GET` / `PATCH /users/me/preferences` (`settings/services/preferencesService.ts`) | Disponible (2026-12-06). El backend solo la guarda |
 | Vincular Spotify | API de Spotify (PKCE) | Módulo Spotify + Reproductor |
 
 ### 10.4 Decisiones de Implementación
@@ -1246,7 +1245,7 @@ features/settings/
 
 - **USER-01:** no se puede guardar el nombre, el usuario, el correo ni la foto.
 - **USER-02:** no se puede cambiar la contraseña con la actual; se usa el enlace por correo.
-- **PREF-01:** la frecuencia se queda en "Semanal".
+- **PREF-01:** la frecuencia se guarda en el servidor, pero el backend todavía no la usa para generar recomendaciones (sin aviso en pantalla, decisión del propietario 2026-12-06).
 - **Spotify:** la vinculación llega con el módulo Spotify + Reproductor.
 - Las secciones "Perfil público", "Privacidad" y "Ayuda" no tienen diseño en Figma.
 
@@ -1722,3 +1721,4 @@ Además: probar las rutas del módulo con el backend en marcha (`pnpm dev`), rev
 | 2026-12-04 | Buscador vacío con recomendaciones (decisión del propietario, no está en Figma): en Música, "Canciones recomendadas", "Álbumes recomendados" y "Artistas recomendados" con la forma de una búsqueda (`searchService.getRecommendedResults`, de `GET /home`; álbumes y artistas con el detalle de 12 canciones hasta HOME-07). En Usuarios, "Personas recomendadas" (`GET /users/suggestions`) con el motivo en lugar de "N seguidores" (`UserResultCard.note`). Controlador `search/controllers/useSearchRecommendations.ts`; solo en la página del Buscador. |
 | 2026-12-04 | Fichas sin cabecera gris: `shared/hooks/useImagePreload.ts` precarga la portada al pasar el cursor o tocar una fila o tarjeta (`MusicRow`, `MusicCard`), y cada ficha mantiene su esqueleto hasta que la portada carga (como mucho 3 s). En modo claro, el fondo difuminado de `MusicHero` pasa del 16 % al 45 % de opacidad para que se note la portada; el modo oscuro sigue igual. |
 | 2026-12-04 | El logo de Iniciar sesión, Registrarse, recuperación, restablecer contraseña y verificación de correo lleva a `/` (la landing sin sesión), con `aria-label` "Junkbox, ir a la página principal" (`auth/views/AuthLayout.tsx`, decisión del propietario, no está en Figma). Verificado: login a 1440 claro, registro a 390 oscuro y recuperación llegan a la landing, sin errores en consola. |
+| 2026-12-06 | Cambios del backend (USER-01, USER-03, PREF-01): el registro exige el nombre público y rechaza `search`/`suggestions`; el avatar por defecto lo pone el backend (el registro ya no lo envía y `avatar_url`/`display_name` son `string`); la frecuencia se lee con `GET` y se guarda con `PATCH /users/me/preferences` (capas nuevas `settings/infrastructure/preferencesApi.ts` y `settings/services/preferencesService.ts`; `httpClient` admite `PATCH`), con cambio inmediato que se revierte si falla, y se borra la clave vieja del navegador. Verificado: registro sin nombre o con `search` no envía la petición y muestra el error en el campo; registro completo `201` sin `avatar_url` (1440 claro y 390 oscuro). Pendiente: probar la frecuencia contra el servidor cuando la base tenga las migraciones 16 a 19 (hoy `/auth/me`, login y preferencias responden 500). |
