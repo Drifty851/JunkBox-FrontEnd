@@ -7,6 +7,7 @@ import { fieldDescriptionId } from '../../../shared/ui/fieldIds'
 import { MaskIcon } from '../../../shared/ui/MaskIcon'
 import { cn } from '../../../shared/utils/cn'
 import type { useSpotifyLink } from '../../player/controllers/useSpotifyLink'
+import { isKnownNonPremium } from '../../player/models/spotify'
 import { useRecommendationFrequency } from '../controllers/useRecommendationFrequency'
 import { FREQUENCY_OPTIONS } from '../models/settings'
 
@@ -121,7 +122,7 @@ export function SpotifySection({ link }: SpotifySectionProps) {
     ? 'Falta el Client ID de Spotify (VITE_SPOTIFY_CLIENT_ID en .env.local).'
     : !linked && !onLinkOrigin
       ? `Para vincular, abre Junkbox en ${linkOrigin} (la dirección registrada en Spotify).`
-      : status.status === 'linked' && status.profile.product !== 'premium'
+      : status.status === 'linked' && isKnownNonPremium(status.profile)
         ? 'Para reproducir canciones en Junkbox necesitas Spotify Premium.'
         : status.status === 'error'
           ? status.message

@@ -5,6 +5,7 @@ import { createSdkEngine } from '../infrastructure/sdkEngine'
 import { spotifyApi, SpotifyError } from '../infrastructure/spotifyApi'
 import { EngineUnsupportedError, NoDeviceError, type EngineSnapshot, type PlaybackEngine, type PlaybackMode, type PlaybackTarget } from '../models/playback'
 import { INITIAL_PLAYER_STATE, type PlayerNotice, type PlayerState } from '../models/player'
+import { isKnownNonPremium } from '../models/spotify'
 import { detectPlaybackMode } from '../services/playbackMode'
 import { spotifyAuthService } from '../services/spotifyAuthService'
 import { PlayerContext, type PlayerContextValue } from './playerContext'
@@ -175,7 +176,7 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
       void (async () => {
         try {
           if (premiumRef.current === null) {
-            premiumRef.current = (await spotifyAuthService.getProfile(userId)).product === 'premium'
+            premiumRef.current = !isKnownNonPremium(await spotifyAuthService.getProfile(userId))
           }
           if (!premiumRef.current) {
             update({ loading: false, notice: notice('not-premium') })

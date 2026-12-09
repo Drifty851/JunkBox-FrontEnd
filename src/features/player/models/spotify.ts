@@ -65,8 +65,19 @@ export interface SpotifyTokenResponse {
 export interface SpotifyProfile {
   id: string
   display_name: string | null
-  /** "premium" es necesario para el Web Playback SDK. */
+  /**
+   * "premium" es necesario para reproducir. Spotify ya no lo envía a las apps en modo de desarrollo
+   * (comprobado el 2026-12-09: /v1/me solo trae id, nombre e imágenes), así que puede faltar.
+   */
   product?: 'premium' | 'free' | 'open' | string
+}
+
+/**
+ * Solo se descarta Premium cuando Spotify lo dice (product presente y distinto de "premium"). Si el
+ * dato falta, se intenta reproducir y Spotify responde 403 PREMIUM_REQUIRED cuando no es Premium.
+ */
+export function isKnownNonPremium(profile: SpotifyProfile): boolean {
+  return profile.product !== undefined && profile.product !== 'premium'
 }
 
 /** Dispositivo de Spotify Connect (GET /v1/me/player/devices y `device` de /me/player). */
