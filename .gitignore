@@ -30,3 +30,9 @@ dist-ssr
 
 # Certificados locales de mkcert (https de desarrollo, temporal)
 .cert/
+
+# graphify: se suben solo graph.json y GRAPH_REPORT.md; lo demás se regenera con `graphify update .`
+graphify-out/cache/
+graphify-out/graph.html
+graphify-out/manifest.json
+graphify-out/.graphify_*
