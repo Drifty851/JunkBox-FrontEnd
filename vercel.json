@@ -1,7 +1,7 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "rewrites": [
-    { "source": "/api/v1/:path*", "destination": "https://junkbox-api.onrender.com/api/v1/:path*" },
+    { "source": "/api/v1/:path*", "destination": "https://junkbox-api-latest.onrender.com/api/v1/:path*" },
     { "source": "/(.*)", "destination": "/index.html" }
   ]
 }

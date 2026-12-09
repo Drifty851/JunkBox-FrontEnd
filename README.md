@@ -163,7 +163,7 @@ Tailwind CSS v4 fija el mínimo: **Safari 16.4+** (iOS 16.4+), **Chrome/Edge/Bra
 
 El frontend se publica como sitio estático en Vercel. `vercel.json` tiene dos reglas:
 
-- `/api/v1/*` se reenvía al backend publicado (hoy `https://junkbox-api.onrender.com`). El navegador solo ve el dominio del frontend, así que no hace falta tocar el CORS del backend.
+- `/api/v1/*` se reenvía al backend publicado (hoy `https://junkbox-api-latest.onrender.com`). El navegador solo ve el dominio del frontend, así que no hace falta tocar el CORS del backend.
 - Cualquier otra ruta (`/cancion/…`, `/perfil`…) devuelve `index.html`, para que recargar no dé 404.
 
 Pasos:
