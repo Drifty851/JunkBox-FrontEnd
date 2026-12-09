@@ -159,19 +159,38 @@ Tailwind CSS v4 fija el mínimo: **Safari 16.4+** (iOS 16.4+), **Chrome/Edge/Bra
 
 ---
 
+## Despliegue (Vercel, gratis)
+
+El frontend se publica como sitio estático en Vercel. `vercel.json` tiene dos reglas:
+
+- `/api/v1/*` se reenvía al backend publicado (hoy `https://junkbox-api.onrender.com`). El navegador solo ve el dominio del frontend, así que no hace falta tocar el CORS del backend.
+- Cualquier otra ruta (`/cancion/…`, `/perfil`…) devuelve `index.html`, para que recargar no dé 404.
+
+Pasos:
+
+1. En Vercel, **Add New › Project** e importa el repositorio del frontend. Vercel detecta Vite: build `pnpm build`, salida `dist`.
+2. En **Settings › Environment Variables** agrega `VITE_SPOTIFY_CLIENT_ID` (el Client ID público de Spotify). `VITE_API_BASE_URL` no hace falta: por defecto es `/api/v1`.
+3. Publica. La dirección queda como `https://<proyecto>.vercel.app`.
+4. En el panel de Spotify (Redirect URIs) registra `https://<proyecto>.vercel.app/spotify/callback`. En modo desarrollo, Spotify solo deja vincular a los usuarios agregados en **User Management**.
+5. Si el backend cambia de dirección (por ejemplo al pasar a Heroku), cambia el destino de la primera regla de `vercel.json` y vuelve a publicar.
+
+El backend en Render se duerme tras unos minutos sin uso en el plan gratis: la primera petición puede tardar hasta un minuto. Antes de una presentación, abre la app un poco antes.
+
+---
+
 ## Módulos
 
 | Módulo | Rutas | Estado | Endpoints |
 |---|---|---|---|
 | Landing | `/` (sin sesión) | Implementado (`implementacion.md` §9). 80 portadas fijas elegidas por el propietario; 40 al azar en móvil (LANDING-01) | — |
 | Autenticación | `/login`, `/register`, `/recuperar-contrasena`, `/restablecer-contrasena`, `/verificar-correo` | Implementado. El registro envía `terms_accepted` (obligatorio en el backend desde el 2026-11-12) | `POST /auth/login`, `POST /auth/register`, `GET /auth/me`, `POST /auth/refresh`, `POST /auth/logout`, `POST /auth/password/forgot`, `POST /auth/password/reset`, `POST /auth/email/verify` |
-| Inicio | `/` (`?feed=siguiendo`), `/recomendaciones` | Implementado con datos del backend (§4.10): recomendaciones, "Ver todo", feed "Para ti (Popular)" y "Siguiendo" con scroll infinito y "Conecta por lo que suena". El logo, "Inicio" y la BottomBar reinician Inicio si ya estás en él. Me gusta y Seguir, pendientes del siguiente módulo | `GET /home`, `GET /feed`, `GET /users/suggestions` |
+| Inicio | `/` (`?feed=siguiendo`), `/recomendaciones` | Implementado con datos del backend (§4.10): recomendaciones, "Ver todo", feed "Para ti (Popular)" y "Siguiendo" con scroll infinito y "Conecta por lo que suena". El logo, "Inicio" y la BottomBar reinician Inicio si ya estás en él. Me gusta y Seguir reales en las tarjetas del feed (§8.9) | `GET /home`, `GET /feed`, `GET /users/suggestions`, `POST/DELETE /reviews/{id}/like`, `POST/DELETE /users/{id}/follow` |
 | Cuenta y legales | `/terminos`, `/privacidad` · menú del avatar | Implementado (§5). Textos legales en revisión | — (avatar por defecto en `POST /auth/register`) |
 | Buscador | `/buscar?q=` (`&tipo=usuarios`) · campo de la Navbar | Implementado (§6, §6.9): Música con estrellas por resultado y Usuarios reales con Seguir. El número de seguidores sale por ahora del perfil de cada resultado (SEARCH-05). Sin texto muestra recomendaciones: canciones, álbumes y artistas (de `/home`) y personas (de `/users/suggestions`) | `GET /music/search`, `GET /users/search`, `GET /users/{id}`, `POST/DELETE /users/{id}/follow`, `GET /home`, `GET /users/suggestions`, `GET /music/tracks/{id}` (temporal, HOME-07) |
 | Fichas del catálogo | `/cancion/:id`, `/album/:id`, `/artista/:id` | Implementado (§7). Discografía con los endpoints del backend (sin cascada) y estrella "★ N" en cada fila (2026-12-04) | `GET /music/tracks\|albums\|artists/{id}`, `GET /music/artists/{id}/albums\|tracks`, `GET /reviews`, `GET /ratings/my` |
-| Calificaciones y Reseñas | `/resena/nueva?tipo=&id=`, `/resena/:id` (Reseña Completa) | Implementado (§8). Me gusta y Seguir reales en todas las tarjetas (§8.9). Comentarios todavía como plantilla (el backend ya los tiene: siguiente módulo) | `POST/GET/DELETE /ratings`, `POST/GET/PUT/DELETE /reviews`, `GET /reviews/{id}`, `POST/DELETE /reviews/{id}/like`, `POST/DELETE /users/{id}/follow` |
-| Configuración | `/configuracion` (`?seccion=privacidad`) · menú del avatar | Implementado (§10). Frecuencia guardada en el navegador hasta PREF-01. Privacidad con "Eliminar cuenta" (pide la contraseña; pendiente del backend, USER-05). Guardar el perfil, pendiente (USER-01) | `GET /auth/me`, `POST /auth/password/forgot`, `POST /auth/logout`, `DELETE /users/me` (cuando exista) |
-| Spotify y Reproductor | `/spotify/callback` · Configuración · MiniPlayer | Implementado (§11): vinculación PKCE; reproductor con el Web Playback SDK en escritorio y Spotify Connect en teléfonos y tabletas (§11.3), Spotify Premium | `accounts.spotify.com` (PKCE), `GET /v1/me`, `GET/PUT /v1/me/player…` (play, pause, seek, volume, devices) |
+| Calificaciones y Reseñas | `/resena/nueva?tipo=&id=`, `/resena/:id` (Reseña Completa) | Implementado (§8). Me gusta y Seguir reales en todas las tarjetas (§8.9). Comentarios reales: comentar, responder (un nivel), editar y eliminar los propios. Sin Me gusta en comentarios ni en calificaciones (LIKE-02, LIKE-03) | `POST/GET/DELETE /ratings`, `POST/GET/PUT/DELETE /reviews`, `GET /reviews/{id}`, `POST/DELETE /reviews/{id}/like`, `POST/DELETE /users/{id}/follow`, `GET/POST /reviews/{id}/comments`, `GET /comments/{id}/replies`, `PUT/DELETE /comments/{id}` |
+| Configuración | `/configuracion` (`?seccion=privacidad`) · menú del avatar | Implementado (§10). Frecuencia guardada en el backend (PREF-01; el backend todavía no la usa para generar recomendaciones). Guardar nombre, usuario y avatar, y cambiar el correo (USER-01). Privacidad con "Eliminar cuenta" (pide la contraseña; pendiente del backend, USER-05). Subir la foto desde el dispositivo, pendiente (USER-06) | `GET /auth/me`, `PATCH /users/me`, `POST /users/me/email`, `POST /users/me/email/confirm`, `GET/PATCH /users/me/preferences`, `POST /auth/password/change`, `POST /auth/password/forgot`, `POST /auth/logout`, `DELETE /users/me` (cuando exista) |
+| Spotify y Reproductor | `/spotify/callback` · Configuración · MiniPlayer | Implementado (§11): vinculación PKCE; reproductor con el Web Playback SDK en escritorio y Spotify Connect en teléfonos y tabletas (§11.3), Spotify Premium. Premium se descarta solo si Spotify indica que la cuenta no es Premium (`/v1/me` ya no envía `product` a las apps en modo desarrollo). Vista previa de 30 s y fragmento de la reseña, pendientes (PLAY-01, REV-03) | `accounts.spotify.com` (PKCE), `GET /v1/me`, `GET/PUT /v1/me/player…` (play, pause, seek, volume, devices) |
 | Perfil | `/perfil` (`?tab=calificaciones`), `/perfil/seguidores`, `/perfil/seguidos`, `/usuario/:username` (y sus listas) | Implementado (§12, §12.8): perfil de otros, Seguir, contadores de seguidores, seguidos y reseñas, y listas de seguidores y seguidos reales. Las listas de reseñas y calificaciones y sus estadísticas siguen en plantilla (PROF-01 a PROF-04) | `GET /auth/me`, `GET /users/{id}`, `GET /users/{id}/followers` y `/following`, `POST/DELETE /users/{id}/follow` |
 
 Los módulos se implementan **uno cada vez**. Las carencias del backend están en `SOLICITUDES_BACKEND.md`.
