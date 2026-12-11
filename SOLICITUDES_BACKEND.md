@@ -6,7 +6,7 @@ Registro, por módulo del frontend, de los cambios, aclaraciones o capacidades q
 
 > **El backend es de solo lectura para el frontend.** Ningún cambio de esta lista lo hace el equipo de frontend. Cada solicitud se entrega a quien desarrolla el backend para que la apruebe e implemente (CLAUDE.md §2 y §11).
 
-**Última revisión:** 2026-12-06 (backend hasta el commit `a28fe2c`, "feat: Atender solicitud PREF-01: Implementar endpoint para ajustar la frecuencia de las recomendaciones."). El backend registra sus respuestas a estas solicitudes en `Backend/junkbox-backend/docs/solicitudes.md`.
+**Última revisión:** 2026-12-10 (backend hasta el commit `2b31b2a`, "docs: Cerrar solicitud LANDING-01."). El backend registra sus respuestas a estas solicitudes en `Backend/junkbox-backend/docs/solicitudes.md`.
 
 **Fuentes consultadas (solo lectura):**
 - `Backend/junkbox-backend/internal/adapters/primary/http/router.go`: rutas y CORS.
@@ -80,12 +80,17 @@ Registro, por módulo del frontend, de los cambios, aclaraciones o capacidades q
 | `POST` | `/users/me/email` · `/users/me/email/confirm` (USER-01) | Bearer · — (token del correo) | `{email, password}` · `{token}` | `200 {message}` · `401 "credenciales inválidas"` / `"token inválido o expirado"` · `409 "el email ya está registrado"` · `429` (3 por hora). Al confirmar se cierran todas las sesiones |
 | `POST` | `/auth/password/change` (USER-02) | Bearer | `{current_password, new_password}` | `200 {message, access_token, refresh_token, expires_in}` (cierra todas las sesiones y entrega un par nuevo) · `400` · `401 "la contraseña actual es incorrecta"` · `429` tras 5 fallos en una hora (`Retry-After`) |
 | `GET` · `PATCH` | `/users/me/preferences` (PREF-01) | Bearer | `{recommendation_frequency: "weekly"\|"every_3_days"\|"daily"\|"never"}` (`PATCH` parcial) | `200 {recommendation_frequency}` (`"weekly"` si nunca se guardó) · `400` valor inválido o `null`. **Solo se guarda: todavía no cambia las recomendaciones** |
+| `GET` · `DELETE` | `/spotify/link` · `GET /spotify/token` (SPOT-01) | Bearer | — | `200 {authorize_url}` · `204` · `200 {access_token, expires_in}` · `404` sin vínculo · `503` sin configurar. El callback vuelve a `{FRONTEND_URL}/configuracion?spotify=linked\|error&reason=…` |
+| `POST` | `/music/artists/{id}/sync` (CAT-01) | Bearer | — | `202 {status: queued\|syncing\|fresh}` · `409` · `429` · `503`. El detalle del artista trae `discography: {status, synced_at}`, `releases_count` y `tracks_count` (ART-01) |
+| `GET` | `/reviews/my?target_type=&target_id=` (REV-02) | Bearer | — | `200 Review` · `404` sin reseña propia. El `409` de `POST /reviews` trae `review_id` |
+| `POST` · `DELETE` · `GET` | `/reviews/{id}/save` · `/users/me/saved-reviews?limit=&cursor=` (REV-01) | Bearer | — | `200 {review_id, saved}` (idempotente) · `200 {limit, next_cursor, reviews: [Review + saved_at]}` |
+| `GET` | `/music/tracks\|albums\|artists/{id}` (RATE-01) | Bearer | — | `ratings.distribution` con las 10 claves `"0.5"`…`"5"`, solo en el detalle |
 
 **`AuthResponse`:** `{ access_token, refresh_token, expires_in, user: UserProfile }`
 **`UserProfile`:** `{ id, username, email, display_name | null, avatar_url | null, email_verified, created_at }`. `email_verified` es nuevo en el commit `51ec315`; los usuarios seed vienen verificados.
 **Correos de cuenta** (commit `51ec315`): los enlaces apuntan al frontend, con el token en el fragmento: `{FRONTEND_URL}/restablecer-contrasena#token=…` (válido 30 min) y `{FRONTEND_URL}/verificar-correo#token=…` (24 h). `FRONTEND_URL` vale por defecto el primer origen de CORS. En desarrollo los correos llegan a **Mailpit** (`make db-up`, bandeja en `http://localhost:8025`). El registro envía el correo de verificación automáticamente.
 **`Track`** (resultados de búsqueda, `tracks[]` de un álbum, discografía y `/home`): `{id, spotify_id, track_name, artist_name, album_title?, album_image_url | null, artist_image_url | null, year, genre, popularity, duration_ms, has_embedding, pending_embedding, ratings{count, average | null}}`. Las imágenes son del commit `9e0794d`; `ratings` en todos los listados, del commit `34a027e` (SEARCH-03). `TrackDetail` añade `artist_id, album_id, isrc, audio_features`.
-**`Review`** (desde los commits `195c611` y `b2968e8`): añade `target.summary` (Track, Album sin `tracks` ni `ratings`, o Artist sin `ratings`; ausente si el objetivo se borró), `comments_count`, `liked_by_me`, `saved_by_me` (siempre `false`: no hay guardados) y `following_author`.
+**`Review`** (desde los commits `195c611` y `b2968e8`): añade `target.summary` (Track, Album sin `tracks` ni `ratings`, o Artist sin `ratings`; ausente si el objetivo se borró), `comments_count`, `liked_by_me`, `saved_by_me` (real desde REV-01, 2026-12-10) y `following_author`.
 **Búsqueda:** coincidencia difusa (trigramas) en la base local, sin distinguir tildes (SEARCH-01, commit `1927abc`); orden: puntaje, coincidencia exacta, `popularity` y `similarity`. Desde ese commit también consulta Spotify cuando la mejor canción local no es una coincidencia exacta. Antes: si no hay resultados o el mejor puntaje es < 0.8 (`SEARCH_FALLBACK_THRESHOLD`) consulta Spotify y guarda lo encontrado. Desde el commit `9e0794d`, si a un resultado le falta la portada o la foto del artista, la búsqueda la pide a Spotify antes de responder (como máximo `SEARCH_ENRICH_BUDGET`, 2 s); lo que no llega a tiempo sale en `null` y lo completa un worker para la siguiente búsqueda. Al consultar se enlazan también las canciones del dataset con su álbum.
 **Tokens:** el access token es JWT HS256 de 15 min. El refresh token es opaco, dura 7 días y rota por familias. Reutilizar un refresh token revoca toda su familia.
 **CORS:** `go-chi/cors` con los orígenes de `CORS_ALLOWED_ORIGINS` (por defecto `http://localhost:5173`). Métodos `GET, POST, PUT, DELETE, OPTIONS` (sin `PATCH`), cabeceras `Authorization, Content-Type`, sin credenciales (no hay cookies). Otros orígenes se rechazan.
@@ -242,11 +247,7 @@ SEARCH-01 a SEARCH-04 se resolvieron en el backend (2026-11-17). Desde el 2026-1
 
 **Decisión del propietario (2026-11-06):** al abrir una canción, un álbum o un artista se recopila en cascada la información del artista, sus álbumes y las canciones de esos álbumes, para que queden guardados en la base y sus imágenes aparezcan en las fichas.
 
-### RATE-01 · Reparto de votos por estrellas
-- **Estado:** Pendiente · **Responsable:** Backend · **Bloqueante:** no.
-- **Qué pasa:** "La comunidad opina" (Figma) muestra barras con el porcentaje de votos por estrella (5 ★ 72 %, 4 ★ 19 %…). `ratings` solo trae `count` y `average`.
-- **Qué se pide:** añadir `distribution: { "5": n, "4.5": n, …, "0.5": n }` (o agrupado por estrella entera, `"1"`–`"5"`) a `ratings` en el detalle de canción, álbum y artista.
-- **Alternativa en el frontend (implementada, decisión del propietario):** las barras no se muestran; solo el promedio, las estrellas y el total.
+RATE-01, REV-02 y ART-01 se resolvieron en el backend el 2026-12-10 y ya están conectadas (ver el historial).
 
 ### LIKE-02 · Me gusta en los comentarios
 - **Estado:** Pendiente · **Responsable:** Backend · **Bloqueante:** no. Los comentarios ya existen (HOME-04), pero sin Me gusta: el backend lo deja fuera de alcance.
@@ -260,18 +261,6 @@ SEARCH-01 a SEARCH-04 se resolvieron en el backend (2026-11-17). Desde el 2026-1
 - **Qué se pide:** `POST /api/v1/ratings/{id}/like` y `DELETE /api/v1/ratings/{id}/like` (Bearer, idempotentes, como `/reviews/{id}/like`) → `200 { rating_id, liked, likes_count }`, más `likes_count` y `liked_by_me` en `Rating` y en los resultados de PROF-02. Errores: `401` · `404`.
 - **Alternativa en el frontend:** ninguna por ahora (sin interfaz).
 
-### REV-02 · Consultar mi reseña de un objetivo
-- **Estado:** Pendiente · **Responsable:** Backend · **Bloqueante:** no.
-- **Qué pasa:** para editar la reseña propia (o tras un `409` al publicar) el frontend necesita su `id`, pero solo existe `GET /reviews?target…` paginado (máximo 50 por página).
-- **Qué se pide:** `GET /api/v1/reviews/my?target_type=&target_id=` → `200 Review` · `404` si no hay, igual que `/ratings/my`.
-- **Alternativa en el frontend (implementada, §8):** se recorre `GET /reviews?target…&limit=50` (todas las páginas) buscando `author.id` igual al del usuario; también tras un `409` al publicar.
-
-### ART-01 · Ubicación y oyentes del artista
-- **Estado:** Pendiente · **Responsable:** Backend y Producto · **Bloqueante:** no.
-- **Qué pasa:** la ficha de artista muestra "Rap español · Valencia" y "Artista en Spotify · 428 mil oyentes al mes". El artista solo trae `genres` y `popularity` (que es null en los del CSV). Spotify no expone oyentes mensuales en su API pública.
-- **Qué se pide:** decidir si se muestran. Si se quiere la ubicación, añadir `location: string | null` al artista.
-- **Alternativa en el frontend (implementada):** se muestran los géneros, "Artista en Spotify" y el número de lanzamientos y canciones en Junkbox; ubicación y oyentes se omiten.
-
 ---
 
 ## 8. Módulo: Landing (sin sesión)
@@ -280,16 +269,7 @@ SEARCH-01 a SEARCH-04 se resolvieron en el backend (2026-11-17). Desde el 2026-1
 
 **Endpoints que usa:** ninguno. Sin sesión no se puede llamar a `/music/*` (todo exige Bearer).
 
-### LANDING-01 · Portadas públicas para la landing
-- **Estado:** Pendiente · **Responsable:** Backend · **Bloqueante:** no.
-- **Qué pasa:** el fondo de la landing muestra unas 40 carátulas, pero quien la ve no tiene sesión y todos los endpoints del catálogo exigen Bearer.
-- **Qué se pide:**
-  - Endpoint: `GET /api/v1/public/covers?limit=40` (sin auth; se puede cachear, p. ej. `Cache-Control: public, max-age=3600`).
-  - Response: `200 { "covers": [ { "title": string, "artist_name": string, "image_url": string } ] }`: álbumes con imagen, variados (por popularidad o al azar).
-  - Errores: `400` si `limit` está fuera de rango.
-  - Solo datos públicos del catálogo; nada de usuarios.
-- **Alternativa en el frontend (implementada):** lista fija de 80 álbumes elegidos por el propietario (2026-11-13; antes, 40 de los artistas importados), en `FrontEnd/src/features/landing/data/landingCovers.ts`, con la variante de 300 px del CDN de Spotify. Escritorio muestra las 80 y móvil 40 al azar por visita.
-- **Impacto en el frontend:** las portadas no cambian hasta que se actualice la lista a mano.
+Sin solicitudes abiertas. LANDING-01 se cerró el 2026-12-10 por innecesaria: la lista fija de `FrontEnd/src/features/landing/data/landingCovers.ts` es la solución definitiva (decisión del propietario).
 
 ---
 
@@ -402,3 +382,4 @@ Decisión del propietario (2026-11-15): **mi perfil** (`/perfil`) sin bio. Despu
 | 2026-12-07 | USER-01 en Configuración: nombre, usuario y foto por enlace con `PATCH /users/me` (falta el cambio de correo). **Nueva USER-06:** subir la foto de perfil desde el dispositivo (`POST /users/me/avatar`, `multipart/form-data`). |
 | 2026-12-07 | **Resueltas y retiradas: USER-01** (el frontend cambia el correo con "Cambiar correo" y la nueva página `/confirmar-correo`) **y USER-02** ("Cambiar contraseña" con la actual y la nueva; guarda el par de tokens nuevo). El `401` de contraseña incorrecta de los dos endpoints se distingue del de sesión caducada por su mensaje. |
 | 2026-12-09 | Revisión del backend (commits `8388b6b` y `035ab5f`; respuestas en `Backend/junkbox-backend/docs/solicitudes.md`). **Resueltas y retiradas: SPOT-01** (el frontend ya vincula con `GET/DELETE /spotify/link`, pide el token con `GET /spotify/token` y lee `user.spotify`; se quitó el PKCE del navegador, `FrontEnd/implementacion.md` §11.1) y **CAT-01** (`POST /music/artists/{id}/sync` y `discography: { status, synced_at }` en el detalle del artista; la sincronización es automática al abrir el artista, y el frontend aún no vuelve a pedir los álbumes cuando `status` pasa de `syncing` a `done`). Las dos traen migraciones nuevas (`20261209000020_spotify_links.sql`, `20261210000021_catalog_sync.sql`). |
+| 2026-12-10 | Revisión del backend (commits `6e49b7c` a `2b31b2a`). **Resueltas y retiradas:**<br>- **RATE-01:** "La comunidad opina" muestra las 5 barras con `ratings.distribution`, con las medias estrellas agrupadas hacia abajo.<br>- **REV-02:** mi reseña se pide con `GET /reviews/my`; tras un `409`, se edita con `review_id`.<br>- **ART-01:** sin ubicación ni oyentes; los totales de la ficha salen de `releases_count` y `tracks_count`.<br>- **REV-01, Guardar:** bookmark en la ReviewCard con `POST/DELETE /reviews/{id}/save` y pestaña "Guardadas" en mi perfil con `GET /users/me/saved-reviews`.<br>**Cerrada:** LANDING-01 (la lista fija es definitiva).<br>**CAT-01 completada:** con `discography.status: "syncing"`, la ficha del artista consulta el detalle cada 6 s y recarga la discografía al terminar.<br>Trae la migración `20261210000022_review_saves.sql`. Las solicitudes que el backend no tiene registradas se enviaron aparte (documento fuera del repositorio). |

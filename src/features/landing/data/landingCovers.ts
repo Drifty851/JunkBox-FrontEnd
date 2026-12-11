@@ -6,7 +6,8 @@
  * salen de GET /music/search?type=album (las que no estaban, el backend las importó de Spotify
  * al buscarlas). Se usa la variante de 300 px del CDN de Spotify (prefijo ab67616d00001e02).
  * Escritorio muestra las 80; móvil, 40 al azar en cada visita.
- * Pendiente del backend: un endpoint público para rotarlas (LANDING-01, SOLICITUDES_BACKEND.md).
+ * Es la solución definitiva (LANDING-01 cerrada el 2026-12-10, decisión del propietario): no habrá
+ * endpoint público de portadas. Para cambiar alguna, se edita esta lista a mano.
  */
 export interface LandingCover {
   title: string

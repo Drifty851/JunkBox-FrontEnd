@@ -44,7 +44,7 @@ function drawCovers(): WallCovers {
  *  - Centro: logo de Junkbox, eslogan y dos enlaces de navegación (no modales) a /register y /login.
  *  - Escritorio: 80 portadas en filas inclinadas desde dos esquinas (CoverWall).
  *  - Móvil: 40 portadas al azar en filas que cubren toda la pantalla (MobileCoverWall).
- * Las portadas son una lista fija (LANDING-01): sin sesión no se puede pedir el catálogo.
+ * Las portadas son una lista fija y definitiva (LANDING-01 cerrada, 2026-12-10).
  */
 export function LandingPage() {
   // Inicializador de useState: se sortea una vez por visita, no en cada render.
