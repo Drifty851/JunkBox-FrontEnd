@@ -10,9 +10,15 @@ import { usePasswordChange } from '../controllers/usePasswordChange'
 import { useProfilePhoto } from '../controllers/useProfilePhoto'
 import { useSettingsController } from '../controllers/useSettingsController'
 import { EmailChange, PasswordChange } from './AccountSecurity'
+import { HelpSection } from './HelpSection'
 import { PrivacySection } from './PrivacySection'
 import { ProfilePhoto } from './ProfilePhoto'
-import { FrequencySection, ProfileField, SectionTitle, SettingsNav, SpotifySection, type SettingsSectionKey } from './SettingsSections'
+import { sectionFromParam, type SettingsSectionKey } from '../models/settings'
+import { FrequencySection, ProfileField, SectionTitle, SettingsNav, SpotifySection } from './SettingsSections'
+
+/** Enlaces de móvil entre secciones (sin menú lateral). */
+const MOBILE_LINK =
+  'cursor-pointer self-start rounded text-xs leading-[1.4] text-fg-muted underline focus-visible:outline-2 focus-visible:outline-fg md:hidden'
 
 /**
  * Configuración · Figma: móvil 14244:53364 (claro) / 14263:24792 (oscuro), escritorio
@@ -21,8 +27,9 @@ import { FrequencySection, ProfileField, SectionTitle, SettingsNav, SpotifySecti
  * añade el correo (privado) y "Cambiar contraseña".
  * El nombre, el usuario y la foto (por enlace) se guardan con PATCH /users/me (USER-01). El correo se
  * cambia con "Cambiar correo" (enlace de confirmación) y la contraseña con "Cambiar contraseña"
- * (USER-02), en AccountSecurity.tsx. La frecuencia se guarda en el servidor (PREF-01). "Privacidad" (`?seccion=privacidad`, 2026-12-02) muestra "Eliminar cuenta" (USER-05); en
- * móvil, sin menú lateral, se llega con el enlace del final.
+ * (USER-02), en AccountSecurity.tsx. La frecuencia se guarda en el servidor (PREF-01). "Privacidad" (`?seccion=privacidad`, 2026-12-02) muestra "Eliminar cuenta" (USER-05) y
+ * "Ayuda" (`?seccion=ayuda`, 2026-12-10) las preguntas frecuentes; en móvil, sin menú lateral, se
+ * llega con los enlaces del final.
  */
 export function SettingsPage() {
   const navigate = useNavigate()
@@ -44,8 +51,8 @@ export function SettingsPage() {
   const passwordChange = usePasswordChange()
   const emailChange = useEmailChange()
   const [params, setParams] = useSearchParams()
-  const section: SettingsSectionKey = params.get('seccion') === 'privacidad' ? 'privacidad' : 'cuenta'
-  const selectSection = (key: SettingsSectionKey) => setParams(key === 'privacidad' ? { seccion: 'privacidad' } : {}, { replace: true })
+  const section = sectionFromParam(params.get('seccion'))
+  const selectSection = (key: SettingsSectionKey) => setParams(key === 'cuenta' ? {} : { seccion: key }, { replace: true })
 
   useEffect(() => {
     const previous = document.title
@@ -72,16 +79,16 @@ export function SettingsPage() {
       <div className="flex flex-col gap-3 md:flex-row md:items-start md:gap-12">
         <SettingsNav active={section} onSelect={selectSection} onLogout={() => void logout()} />
 
-        {section === 'privacidad' ? (
+        {section !== 'cuenta' ? (
           <div className="flex min-w-0 flex-1 flex-col gap-4">
             <button
               type="button"
               onClick={() => selectSection('cuenta')}
-              className="cursor-pointer self-start rounded text-xs leading-[1.4] text-fg-muted underline focus-visible:outline-2 focus-visible:outline-fg md:hidden"
+              className={MOBILE_LINK}
             >
               Volver a Cuenta y música
             </button>
-            <PrivacySection />
+            {section === 'privacidad' ? <PrivacySection /> : <HelpSection />}
           </div>
         ) : (
           <div className="flex min-w-0 flex-1 flex-col gap-3 md:gap-6 xl:flex-row xl:items-start xl:gap-12">
@@ -157,14 +164,15 @@ export function SettingsPage() {
                 {saveState.status === 'saved' ? 'Cambios guardados.' : saveState.status === 'error' ? saveState.message : null}
               </p>
             </form>
-            {/* Móvil: sin menú lateral, Privacidad se abre desde aquí. */}
-            <button
-              type="button"
-              onClick={() => selectSection('privacidad')}
-              className="cursor-pointer self-start rounded text-xs leading-[1.4] text-fg-muted underline focus-visible:outline-2 focus-visible:outline-fg md:hidden"
-            >
-              Privacidad y eliminar cuenta
-            </button>
+            {/* Móvil: sin menú lateral, Privacidad y Ayuda se abren desde aquí. */}
+            <div className="flex flex-col gap-2 md:hidden">
+              <button type="button" onClick={() => selectSection('privacidad')} className={MOBILE_LINK}>
+                Privacidad y eliminar cuenta
+              </button>
+              <button type="button" onClick={() => selectSection('ayuda')} className={MOBILE_LINK}>
+                Ayuda
+              </button>
+            </div>
           </div>
         )}
       </div>

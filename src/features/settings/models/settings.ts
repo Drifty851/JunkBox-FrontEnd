@@ -12,6 +12,13 @@ import {
 /** Ruta de Configuración (menú del avatar). */
 export const SETTINGS_PATH = '/configuracion'
 
+/** Secciones de Configuración. "Cuenta y música" no lleva `?seccion=`; las demás sí. */
+export type SettingsSectionKey = 'cuenta' | 'privacidad' | 'ayuda'
+
+export function sectionFromParam(value: string | null): SettingsSectionKey {
+  return value === 'privacidad' || value === 'ayuda' ? value : 'cuenta'
+}
+
 /** Campos de "Información pública" (Figma · ProfileField). Sin "Bio musical" (decisión del propietario). */
 export interface ProfileFormValues {
   displayName: string

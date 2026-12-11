@@ -8,7 +8,7 @@ import { MaskIcon } from '../../../shared/ui/MaskIcon'
 import { cn } from '../../../shared/utils/cn'
 import type { useSpotifyLink } from '../../player/controllers/useSpotifyLink'
 import { useRecommendationFrequency } from '../controllers/useRecommendationFrequency'
-import { FREQUENCY_OPTIONS } from '../models/settings'
+import { FREQUENCY_OPTIONS, type SettingsSectionKey } from '../models/settings'
 
 /** Button pequeño de Figma (Variant=Button 14296:3403): alto 32, padding 12, borde, Body/14/Medium. */
 export const SMALL_BUTTON =
@@ -30,42 +30,37 @@ export function PendingNote({ children }: { children: ReactNode }) {
   return <p className="text-xs leading-[1.4] text-fg-placeholder">{children}</p>
 }
 
-/** Secciones de Configuración. "Perfil público" y "Ayuda" siguen sin diseño ni contenido. */
-export type SettingsSectionKey = 'cuenta' | 'privacidad'
-const NAV_ITEMS: readonly { label: string; key: SettingsSectionKey | null }[] = [
+/**
+ * Secciones de Configuración. "Perfil público" se quitó (decisión del propietario, 2026-12-10):
+ * nombre, usuario y foto ya se editan en "Cuenta y música".
+ */
+const NAV_ITEMS: readonly { label: string; key: SettingsSectionKey }[] = [
   { label: 'Cuenta y música', key: 'cuenta' },
-  { label: 'Perfil público', key: null },
   { label: 'Privacidad', key: 'privacidad' },
-  { label: 'Ayuda', key: null },
+  { label: 'Ayuda', key: 'ayuda' },
 ]
 
 /**
  * SettingsNavigation (Figma 14296:15752, solo escritorio). "Cuenta y música" tiene diseño de Figma;
- * "Privacidad" (2026-12-02) es diseño propio con "Eliminar cuenta". Las demás siguen deshabilitadas.
+ * "Privacidad" (2026-12-02) y "Ayuda" (2026-12-10) son diseño propio con los mismos tokens.
  */
 export function SettingsNav({ active, onSelect, onLogout }: { active: SettingsSectionKey; onSelect: (key: SettingsSectionKey) => void; onLogout: () => void }) {
   return (
     <nav aria-label="Secciones de configuración" className="hidden w-48 shrink-0 flex-col gap-2 md:flex">
-      {NAV_ITEMS.map(({ label, key }) =>
-        key === null ? (
-          <span key={label} aria-disabled="true" className="flex h-11 items-start rounded-lg p-3 text-sm leading-[1.4] text-fg-placeholder">
-            {label}
-          </span>
-        ) : (
-          <button
-            key={label}
-            type="button"
-            aria-current={key === active ? 'page' : undefined}
-            onClick={() => onSelect(key)}
-            className={cn(
-              'flex h-11 cursor-pointer items-start rounded-lg p-3 text-left text-sm leading-[1.4] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-fg',
-              key === active ? 'bg-surface-input-disabled font-semibold text-fg' : 'text-fg-muted hover:text-fg',
-            )}
-          >
-            {label}
-          </button>
-        ),
-      )}
+      {NAV_ITEMS.map(({ label, key }) => (
+        <button
+          key={label}
+          type="button"
+          aria-current={key === active ? 'page' : undefined}
+          onClick={() => onSelect(key)}
+          className={cn(
+            'flex h-11 cursor-pointer items-start rounded-lg p-3 text-left text-sm leading-[1.4] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-fg',
+            key === active ? 'bg-surface-input-disabled font-semibold text-fg' : 'text-fg-muted hover:text-fg',
+          )}
+        >
+          {label}
+        </button>
+      ))}
       <button
         type="button"
         onClick={onLogout}
