@@ -7,7 +7,6 @@ import { fieldDescriptionId } from '../../../shared/ui/fieldIds'
 import { MaskIcon } from '../../../shared/ui/MaskIcon'
 import { cn } from '../../../shared/utils/cn'
 import type { useSpotifyLink } from '../../player/controllers/useSpotifyLink'
-import { isKnownNonPremium } from '../../player/models/spotify'
 import { useRecommendationFrequency } from '../controllers/useRecommendationFrequency'
 import { FREQUENCY_OPTIONS } from '../models/settings'
 
@@ -104,30 +103,14 @@ function SpotifyButton({ label, onClick, disabled }: { label: string; onClick: (
 
 /**
  * "Tu cuenta de música" (Figma · SpotifyConnection 14244:53507 escritorio / 14244:53394 móvil).
- * Vinculación con Spotify por PKCE (features/player). Figma solo tiene el estado "no vinculado";
- * "vinculado" muestra la cuenta y si es Premium (propuesta, 2026-11-13).
+ * La vinculación vive en el backend (SPOT-01, features/player · useSpotifyLink). Figma solo tiene el
+ * estado "no vinculado"; "vinculado" muestra la cuenta (propuesta, 2026-11-13). El resultado de la
+ * vuelta desde Spotify se muestra en la nota de la tarjeta (2026-12-09).
  */
 export function SpotifySection({ link }: SpotifySectionProps) {
-  const { status, configured, onLinkOrigin, linkOrigin, starting } = link
-  const linked = status.status === 'linked'
-  const statusText =
-    status.status === 'linked'
-      ? `Vinculado como ${status.profile.display_name ?? status.profile.id}`
-      : status.status === 'checking'
-        ? 'Comprobando…'
-        : status.status === 'error'
-          ? 'Spotify no responde'
-          : 'Spotify no vinculado'
-  const note = !configured
-    ? 'Falta el Client ID de Spotify (VITE_SPOTIFY_CLIENT_ID en .env.local).'
-    : !linked && !onLinkOrigin
-      ? `Para vincular, abre Junkbox en ${linkOrigin} (la dirección registrada en Spotify).`
-      : status.status === 'linked' && isKnownNonPremium(status.profile)
-        ? 'Para reproducir canciones en Junkbox necesitas Spotify Premium.'
-        : status.status === 'error'
-          ? status.message
-          : null
-  const canLink = configured && onLinkOrigin && !starting
+  const { account, starting, unlinking, notice } = link
+  const linked = account !== null
+  const statusText = linked ? `Vinculado como ${account.display_name ?? 'tu cuenta de Spotify'}` : 'Spotify no vinculado'
 
   return (
     <section aria-labelledby="spotify-title" className="flex w-full flex-col gap-2 md:gap-4 md:rounded-lg md:bg-surface-input-disabled md:p-6">
@@ -148,17 +131,13 @@ export function SpotifySection({ link }: SpotifySectionProps) {
         </p>
       </div>
       {linked ? (
-        <SpotifyButton label="Desvincular Spotify" onClick={link.unlink} disabled={false} />
+        <SpotifyButton label={unlinking ? 'Desvinculando…' : 'Desvincular Spotify'} onClick={() => void link.unlink()} disabled={unlinking} />
       ) : (
-        <SpotifyButton
-          label={starting ? 'Abriendo Spotify…' : 'Vincular Cuenta de Spotify'}
-          onClick={() => void link.link()}
-          disabled={!canLink || status.status === 'checking'}
-        />
+        <SpotifyButton label={starting ? 'Abriendo Spotify…' : 'Vincular Cuenta de Spotify'} onClick={() => void link.link()} disabled={starting} />
       )}
-      {note && (
-        <p id="spotify-note" className="text-xs leading-[1.4] text-fg-muted">
-          {note}
+      {notice && (
+        <p id="spotify-note" role={notice.kind === 'error' ? 'alert' : 'status'} className="text-xs leading-[1.4] text-fg-muted">
+          {notice.message}
         </p>
       )}
       <p className="text-caption-2xs text-fg-placeholder md:hidden">OAuth seguro · Nunca guardamos tu contraseña</p>

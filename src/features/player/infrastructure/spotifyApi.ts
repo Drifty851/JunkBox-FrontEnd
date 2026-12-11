@@ -1,6 +1,5 @@
-import type { SpotifyCurrentPlayback, SpotifyDevice, SpotifyProfile, SpotifyTokenResponse, SpotifyTrack } from '../models/spotify'
+import type { SpotifyCurrentPlayback, SpotifyDevice, SpotifyTrack } from '../models/spotify'
 
-const ACCOUNTS = 'https://accounts.spotify.com'
 const API = 'https://api.spotify.com/v1'
 
 /** Motivo de Spotify cuando la cuenta no es Premium (403 de las órdenes de reproducción). */
@@ -27,19 +26,6 @@ export class SpotifyError extends Error {
   }
 }
 
-async function tokenRequest(body: Record<string, string>): Promise<SpotifyTokenResponse> {
-  const response = await fetch(`${ACCOUNTS}/api/token`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-    body: new URLSearchParams(body),
-  })
-  if (!response.ok) {
-    const detail = (await response.json().catch(() => null)) as { error_description?: string } | null
-    throw new SpotifyError(response.status, detail?.error_description ?? 'Spotify rechazó la autorización.')
-  }
-  return (await response.json()) as SpotifyTokenResponse
-}
-
 /**
  * Orden de reproducción (PUT/POST a /v1/me/player/…): 200, 202 o 204 si se acepta. 403 si la
  * cuenta no es Premium o el dispositivo no lo permite; 404 si el dispositivo no está disponible.
@@ -59,26 +45,8 @@ async function command(accessToken: string, method: 'PUT' | 'POST', path: string
 const withDevice = (path: string, deviceId: string, extra: Record<string, string> = {}) =>
   `${path}?${new URLSearchParams({ device_id: deviceId, ...extra }).toString()}`
 
-/** Adaptador de las APIs de Spotify (cuentas y Web API). */
+/** Adaptador de la Web API de Spotify (reproducción). El token lo da el backend (spotifyLinkApi). */
 export const spotifyApi = {
-  authorizeUrl: `${ACCOUNTS}/authorize`,
-
-  /** Cambia el código del retorno por los tokens (PKCE: code_verifier en lugar de secreto). */
-  exchangeCode(clientId: string, code: string, redirectUri: string, codeVerifier: string) {
-    return tokenRequest({
-      grant_type: 'authorization_code',
-      client_id: clientId,
-      code,
-      redirect_uri: redirectUri,
-      code_verifier: codeVerifier,
-    })
-  },
-
-  /** Renueva el access token con el refresh token. */
-  refresh(clientId: string, refreshToken: string) {
-    return tokenRequest({ grant_type: 'refresh_token', client_id: clientId, refresh_token: refreshToken })
-  },
-
   /**
    * PUT /v1/me/player/play?device_id=: reproduce una canción en un dispositivo (el del SDK o, con
    * Connect, la app de Spotify del teléfono), desde `positionMs`.
@@ -151,12 +119,5 @@ export const spotifyApi = {
     })
     if (!response.ok) throw new SpotifyError(response.status, 'No se pudo leer la canción en Spotify.')
     return (await response.json()) as SpotifyTrack
-  },
-
-  /** GET /v1/me: perfil del usuario de Spotify (incluye `product`). */
-  async me(accessToken: string): Promise<SpotifyProfile> {
-    const response = await fetch(`${API}/me`, { headers: { Authorization: `Bearer ${accessToken}` } })
-    if (!response.ok) throw new SpotifyError(response.status, 'No se pudo leer tu cuenta de Spotify.')
-    return (await response.json()) as SpotifyProfile
   },
 }

@@ -1,139 +1,67 @@
-import { spotifyApi, SpotifyError } from '../infrastructure/spotifyApi'
-import { spotifyTokenVault } from '../infrastructure/spotifyTokenVault'
-import {
-  SPOTIFY_CLIENT_ID,
-  SPOTIFY_SCOPES,
-  spotifyLinkOrigin,
-  spotifyRedirectUri,
-  type SpotifyProfile,
-} from '../models/spotify'
+import { ApiError } from '../../../shared/api/httpClient'
+import { authService } from '../../auth/services/authService'
+import { SpotifyError } from '../infrastructure/spotifyApi'
+import { spotifyLinkApi } from '../infrastructure/spotifyLinkApi'
 
-/** Datos del flujo en curso (solo durante la ida y vuelta a Spotify, en sessionStorage). */
-const PENDING_KEY = 'junkbox.spotify.pending'
+const call = <T>(request: (token: string) => Promise<T>) => authService.withAccessToken(request)
 
-interface PendingLink {
-  state: string
-  verifier: string
-  userId: string
-  /** Pantalla a la que se vuelve al terminar. */
-  returnTo: string
-}
+/** Margen antes de que caduque el access token de Spotify para pedir otro. */
+const RENEW_MARGIN_S = 60
 
-/** Access token en memoria (nunca se guarda). */
+/** Access token de Spotify en memoria (nunca se guarda). */
 let memory: { userId: string; token: string; expiresAt: number } | null = null
-let refreshing: Promise<string> | null = null
+let pending: Promise<string> | null = null
 
-function randomString(bytes: number): string {
-  const values = crypto.getRandomValues(new Uint8Array(bytes))
-  return btoa(String.fromCharCode(...values)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '')
-}
-
-async function challengeFor(verifier: string): Promise<string> {
-  const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(verifier))
-  return btoa(String.fromCharCode(...new Uint8Array(digest))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '')
-}
-
-function remember(userId: string, token: string, expiresIn: number) {
-  // Se renueva un minuto antes de que caduque.
-  memory = { userId, token, expiresAt: Date.now() + (expiresIn - 60) * 1000 }
-}
-
-/** Casos de uso de la vinculación con Spotify (PKCE). */
+/**
+ * Casos de uso de la vinculación con Spotify (SPOT-01). El backend guarda la vinculación y renueva
+ * los tokens; aquí solo se inicia el flujo, se pide el access token para el reproductor y se
+ * desvincula. Si la cuenta está vinculada lo dice `user.spotify` (GET /auth/me).
+ */
 export const spotifyAuthService = {
-  /** Hay Client ID configurado en .env.local. */
-  isConfigured(): boolean {
-    return SPOTIFY_CLIENT_ID !== ''
+  /** Inicia la vinculación: pide la URL de consentimiento al backend y navega a ella. */
+  async startLink(): Promise<void> {
+    const { authorize_url } = await call((token) => spotifyLinkApi.getAuthorizeUrl(token))
+    window.location.assign(authorize_url)
   },
 
   /**
-   * La vinculación tiene que empezar en el mismo origen que la URL de retorno: 127.0.0.1 en
-   * escritorio o https (teléfono), ver `spotifyRedirectUri`.
-   */
-  isOnLinkOrigin(): boolean {
-    return window.location.origin === spotifyLinkOrigin()
-  },
-
-  linkOrigin: spotifyLinkOrigin,
-
-  hasLink(userId: string): boolean {
-    return spotifyTokenVault.hasLink(userId)
-  },
-
-  /** Inicia la vinculación: genera verifier y state y redirige a Spotify. */
-  async startLink(userId: string, returnTo: string): Promise<void> {
-    const verifier = randomString(64)
-    const pending: PendingLink = { state: randomString(16), verifier, userId, returnTo }
-    sessionStorage.setItem(PENDING_KEY, JSON.stringify(pending))
-    const params = new URLSearchParams({
-      client_id: SPOTIFY_CLIENT_ID,
-      response_type: 'code',
-      redirect_uri: spotifyRedirectUri(),
-      scope: SPOTIFY_SCOPES.join(' '),
-      code_challenge_method: 'S256',
-      code_challenge: await challengeFor(verifier),
-      state: pending.state,
-    })
-    window.location.assign(`${spotifyApi.authorizeUrl}?${params.toString()}`)
-  },
-
-  /**
-   * Termina la vinculación en /spotify/callback: comprueba el `state`, cambia el código por los
-   * tokens y guarda el refresh token cifrado. Devuelve a dónde volver.
-   */
-  async completeLink(search: string, userId: string): Promise<string> {
-    const raw = sessionStorage.getItem(PENDING_KEY)
-    sessionStorage.removeItem(PENDING_KEY)
-    const params = new URLSearchParams(search)
-    const pending = raw ? (JSON.parse(raw) as PendingLink) : null
-    if (params.get('error') === 'access_denied') throw new Error('Cancelaste la vinculación con Spotify.')
-    if (!pending || pending.state !== params.get('state') || pending.userId !== userId) {
-      throw new Error('La vinculación no es válida o caducó. Vuelve a intentarlo desde Configuración.')
-    }
-    const code = params.get('code')
-    if (!code) throw new Error('Spotify no devolvió la autorización. Vuelve a intentarlo.')
-    const tokens = await spotifyApi.exchangeCode(SPOTIFY_CLIENT_ID, code, spotifyRedirectUri(), pending.verifier)
-    if (!tokens.refresh_token) throw new Error('Spotify no devolvió el permiso para mantener la vinculación.')
-    await spotifyTokenVault.saveRefreshToken(userId, tokens.refresh_token)
-    remember(userId, tokens.access_token, tokens.expires_in)
-    return pending.returnTo
-  },
-
-  /**
-   * Access token vigente: el de memoria o uno nuevo con el refresh token guardado. Una sola
-   * renovación a la vez. Si Spotify revoca la vinculación (400/401), se borra.
+   * Access token vigente para el reproductor: el de memoria o uno nuevo del backend, con una sola
+   * petición a la vez. Sin cuenta vinculada (404) lanza un SpotifyError 401, como lo trata el
+   * reproductor.
    */
   async getAccessToken(userId: string): Promise<string> {
     if (memory && memory.userId === userId && Date.now() < memory.expiresAt) return memory.token
-    if (!refreshing) {
-      refreshing = (async () => {
-        const refreshToken = await spotifyTokenVault.readRefreshToken(userId)
-        if (!refreshToken) throw new SpotifyError(401, 'Spotify no está vinculado.')
+    if (!pending) {
+      pending = (async () => {
         try {
-          const tokens = await spotifyApi.refresh(SPOTIFY_CLIENT_ID, refreshToken)
-          if (tokens.refresh_token) await spotifyTokenVault.saveRefreshToken(userId, tokens.refresh_token)
-          remember(userId, tokens.access_token, tokens.expires_in)
-          return tokens.access_token
+          const { access_token, expires_in } = await call((token) => spotifyLinkApi.getToken(token))
+          memory = { userId, token: access_token, expiresAt: Date.now() + Math.max(0, expires_in - RENEW_MARGIN_S) * 1000 }
+          return access_token
         } catch (error) {
-          if (error instanceof SpotifyError && (error.status === 400 || error.status === 401)) {
-            spotifyTokenVault.clear(userId)
+          if (error instanceof ApiError && error.status === 404) {
+            memory = null
+            throw new SpotifyError(401, 'Spotify no está vinculado.')
+          }
+          if (error instanceof ApiError && (error.status === 429 || error.status === 503)) {
+            throw new SpotifyError(error.status, 'Spotify no responde en este momento. Inténtalo en unos segundos.')
           }
           throw error
         }
       })().finally(() => {
-        refreshing = null
+        pending = null
       })
     }
-    return refreshing
+    return pending
   },
 
-  /** Perfil de Spotify del usuario vinculado (para mostrarlo y saber si es Premium). */
-  async getProfile(userId: string): Promise<SpotifyProfile> {
-    return spotifyApi.me(await this.getAccessToken(userId))
+  /** Desvincula la cuenta en el backend y olvida el token en memoria. */
+  async unlink(): Promise<void> {
+    await call((token) => spotifyLinkApi.unlink(token))
+    memory = null
   },
 
-  /** Desvincula en este navegador (borra el token guardado y el de memoria). */
-  unlink(userId: string): void {
-    spotifyTokenVault.clear(userId)
-    if (memory?.userId === userId) memory = null
+  /** Olvida el token en memoria (al cerrar sesión; la vinculación sigue en el backend). */
+  forget(): void {
+    memory = null
   },
 }

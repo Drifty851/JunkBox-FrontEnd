@@ -57,6 +57,11 @@ export const authService = {
     return call(renewed.accessToken)
   },
 
+  /** Perfil actualizado del usuario con sesión (GET /auth/me), p. ej. tras vincular Spotify. */
+  getCurrentUser(): Promise<UserProfile> {
+    return authService.withAccessToken((token) => authApi.me(token))
+  },
+
   async login(identifier: string, password: string): Promise<UserProfile> {
     const response = await authApi.login({ identifier: identifier.trim(), password })
     sessionStorageAdapter.save(response)

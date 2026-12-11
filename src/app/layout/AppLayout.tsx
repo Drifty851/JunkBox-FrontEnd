@@ -35,8 +35,8 @@ export function AppLayout() {
         }
         settingsTo={SETTINGS_PATH}
         onLogout={async () => {
-          // Cerrar sesión borra también la vinculación con Spotify de este navegador.
-          if (user) spotifyAuthService.unlink(user.id)
+          // La vinculación con Spotify sigue en el backend; solo se olvida el token en memoria.
+          spotifyAuthService.forget()
           await logout()
         }}
       />

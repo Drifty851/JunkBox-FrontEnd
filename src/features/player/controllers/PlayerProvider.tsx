@@ -5,7 +5,6 @@ import { createSdkEngine } from '../infrastructure/sdkEngine'
 import { spotifyApi, SpotifyError } from '../infrastructure/spotifyApi'
 import { EngineUnsupportedError, NoDeviceError, type EngineSnapshot, type PlaybackEngine, type PlaybackMode, type PlaybackTarget } from '../models/playback'
 import { INITIAL_PLAYER_STATE, type PlayerNotice, type PlayerState } from '../models/player'
-import { isKnownNonPremium } from '../models/spotify'
 import { detectPlaybackMode } from '../services/playbackMode'
 import { spotifyAuthService } from '../services/spotifyAuthService'
 import { PlayerContext, type PlayerContextValue } from './playerContext'
@@ -28,10 +27,11 @@ const CONNECT_SETTLE_MS = 700
 const COMMAND_GRACE_MS = 900
 
 /** Aviso que corresponde a un error de Spotify o del motor. */
-function noticeFor(error: unknown, linked: boolean, spotifyId: string | null): PlayerNotice {
+function noticeFor(error: unknown, spotifyId: string | null): PlayerNotice {
   if (error instanceof NoDeviceError) return { ...notice('no-device'), spotifyId: spotifyId ?? undefined }
   if (error instanceof SpotifyError && error.premiumRequired) return notice('not-premium')
-  if (error instanceof SpotifyError && error.status === 401 && !linked) return notice('unlinked')
+  // 401: el backend no tiene la cuenta vinculada (o el usuario quitó el acceso desde Spotify).
+  if (error instanceof SpotifyError && error.status === 401) return notice('unlinked')
   // Los mensajes de la Web API vienen en inglés ("Restriction violated"): se usa el aviso general.
   if (error instanceof SpotifyError) return notice('error')
   return notice('error', error instanceof Error ? error.message : undefined)
@@ -48,11 +48,12 @@ function noticeFor(error: unknown, linked: boolean, spotifyId: string | null): P
 export function PlayerProvider({ children }: { children: ReactNode }) {
   const { user } = useAuth()
   const userId = user?.id ?? null
+  /** Cuenta de Spotify vinculada en el backend (SPOT-01). */
+  const linked = user?.spotify != null
   const [state, setState] = useState<PlayerState>(INITIAL_PLAYER_STATE)
 
   const engineRef = useRef<PlaybackEngine | null>(null)
   const modeRef = useRef<PlaybackMode | null>(null)
-  const premiumRef = useRef<boolean | null>(null)
   const volumeRef = useRef(INITIAL_PLAYER_STATE.volume)
   const lastPositionRef = useRef(0)
   /** Última canción pedida (para "Abrir en Spotify" si la app está dormida). */
@@ -100,8 +101,8 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
 
   const showError = useCallback(
     (error: unknown) =>
-      update({ loading: false, notice: noticeFor(error, userId !== null && spotifyAuthService.hasLink(userId), requestedRef.current) }),
-    [update, userId],
+      update({ loading: false, notice: noticeFor(error, requestedRef.current) }),
+    [update],
   )
 
   /** Motor de este dispositivo (se crea una vez por sesión). */
@@ -169,19 +170,14 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
       // Dentro del gesto del usuario: desbloquea el audio en navegadores estrictos.
       engineRef.current?.unlockAudio()
       update({ visible: true, loading: true, notice: null, pendingSwitch: null, ended: false, positionMs: 0 })
-      if (!spotifyAuthService.hasLink(userId)) {
+      if (!linked) {
         update({ loading: false, notice: notice('unlinked') })
         return
       }
+      // El backend no sabe si la cuenta es Premium (Spotify no lo informa en Development Mode): se
+      // intenta reproducir y el SDK (account_error) o Spotify (403 PREMIUM_REQUIRED) lo avisan.
       void (async () => {
         try {
-          if (premiumRef.current === null) {
-            premiumRef.current = !isKnownNonPremium(await spotifyAuthService.getProfile(userId))
-          }
-          if (!premiumRef.current) {
-            update({ loading: false, notice: notice('not-premium') })
-            return
-          }
           const { engine, target } = await prepareEngine(userId)
           update({ mode: engine.mode, deviceName: target.deviceName, supportsVolume: target.supportsVolume })
           if (!force) {
@@ -207,7 +203,7 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
         }
       })()
     },
-    [userId, prepareEngine, update, applySnapshot, showError],
+    [userId, linked, prepareEngine, update, applySnapshot, showError],
   )
 
   const play = useCallback((spotifyId: string) => startPlayback(spotifyId, false), [startPlayback])
@@ -367,7 +363,6 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
       engineRef.current?.dispose()
       engineRef.current = null
       modeRef.current = null
-      premiumRef.current = null
       lastPositionRef.current = 0
       activeRef.current = false
       volumeRef.current = INITIAL_PLAYER_STATE.volume

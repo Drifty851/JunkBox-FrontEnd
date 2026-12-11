@@ -155,9 +155,9 @@ export function useSettingsController() {
     /** Segundos de bloqueo restantes de "Cambiar contraseña". */
     passwordResetCooldown: cooldown,
     requestPasswordReset,
-    /** Cerrar sesión también borra la vinculación con Spotify de este navegador. */
+    /** Cerrar sesión no desvincula Spotify (sigue en el backend); solo olvida el token en memoria. */
     logout: async () => {
-      if (user) spotifyAuthService.unlink(user.id)
+      spotifyAuthService.forget()
       await logout()
     },
   }

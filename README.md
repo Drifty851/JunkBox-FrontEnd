@@ -52,9 +52,9 @@ El backend es un servicio en Go que se ejecuta aparte (en este equipo, dentro de
 |---|---|---|
 | `VITE_API_BASE_URL` | `/api/v1` | Base de la API que usa el navegador. Relativa: pasa por el proxy (desarrollo) o por el mismo origen (producción). Absoluta (`https://…/api/v1`): llamada directa usando el CORS del backend. |
 | `VITE_BACKEND_URL` | `http://localhost:8080` | Solo en desarrollo: destino del proxy de Vite. |
-| `VITE_SPOTIFY_CLIENT_ID` | — | Client ID **público** de la app de Spotify (PKCE, sin secreto) para vincular Spotify Premium desde Configuración. En el panel de Spotify, la Redirect URI debe ser `http://127.0.0.1:5173/spotify/callback` y, para vincular, Junkbox debe abrirse en `http://127.0.0.1:5173` (`implementacion.md` §11.1). |
-| `VITE_SPOTIFY_REDIRECT_URI` | La del origen actual (https o `127.0.0.1`); si no, `http://127.0.0.1:5173/spotify/callback` | Solo para fijar una URL de retorno concreta. |
-| `VITE_DEV_HTTPS_KEY` · `VITE_DEV_HTTPS_CERT` | — | Solo desarrollo y **temporal**: rutas al certificado de mkcert para servir https y vincular Spotify desde el teléfono (ver "https en desarrollo con mkcert"). |
+| `VITE_DEV_HTTPS_KEY` · `VITE_DEV_HTTPS_CERT` | — | Solo desarrollo y opcional: rutas al certificado de mkcert para servir https (ver "https en desarrollo con mkcert"). |
+
+La vinculación con Spotify ya no usa variables del frontend: vive en el backend desde SPOT-01 (`SPOTIFY_LINK_*` en el `.env` del backend; `implementacion.md` §11.1).
 
 `.env` y `.env.*` están en `.gitignore`; `.env.example` sirve de plantilla.
 
@@ -113,7 +113,7 @@ src/
     ├── legal/               # Términos de Servicio y Aviso de Privacidad
     ├── landing/             # landing de `/` sin sesión (portadas fijas en carrusel)
     ├── settings/            # Configuración (/configuracion): cuenta de música, frecuencia e información pública
-    ├── player/              # Spotify: vinculación PKCE y reproductor (Web Playback SDK, MiniPlayer)
+    ├── player/              # Spotify: vinculación (backend, SPOT-01) y reproductor (Web Playback SDK, MiniPlayer)
     └── profile/             # Mi perfil (/perfil), seguidores/seguidos y perfil de otros (/usuario/:username)
 ```
 
@@ -128,11 +128,11 @@ src/
 3. Si no carga, Windows está bloqueando el puerto: al primer arranque acepta el aviso del firewall para **redes privadas**, o permite el puerto 5173 para Node.js. La red Wi-Fi debe estar marcada como privada en Windows.
 4. El backend no se toca: el teléfono solo habla con Vite y el proxy de Vite llama al backend desde la PC (`localhost:8080`), así que tampoco hace falta CORS.
 
-**Spotify en el teléfono y la tableta:** la música suena en la **app de Spotify** del dispositivo y Junkbox la controla con su MiniPlayer (Spotify Connect, `implementacion.md` §11.3). Requiere Premium, la app de Spotify abierta y vincular la cuenta desde el teléfono, lo que necesita **https** (con `http://192.168…` el botón de vincular falla). Lo demás (sesión, Inicio, Buscador, Fichas, Reseñas, Perfil) funciona sin https.
+**Spotify en el teléfono y la tableta:** la música suena en la **app de Spotify** del dispositivo y Junkbox la controla con su MiniPlayer (Spotify Connect, `implementacion.md` §11.3). Requiere Premium y la app de Spotify abierta. La cuenta se vincula una sola vez en el backend (SPOT-01), desde cualquier dispositivo, así que ya no hace falta https para vincular.
 
-### https en desarrollo con mkcert (TEMPORAL, hasta tener hosting)
+### https en desarrollo con mkcert (opcional)
 
-Solo hace falta para vincular Spotify desde teléfonos y tabletas. Cuando Junkbox esté publicado con su dominio y https, esta sección se elimina.
+Desde SPOT-01 ya no hace falta para vincular Spotify (la vinculación vive en el backend). Sirve solo si se quiere probar con https en la red local.
 
 1. Instala [mkcert](https://github.com/FiloSottile/mkcert) en Windows y ejecuta `mkcert -install` (crea una autoridad de certificación local).
 2. En `FrontEnd/`, genera el certificado con la IP de la PC en la red (`ipconfig`, "Dirección IPv4"): `mkcert -key-file .cert/dev-key.pem -cert-file .cert/dev.pem 192.168.1.50 127.0.0.1 localhost`. La carpeta `.cert/` no se sube a Git.
@@ -141,9 +141,7 @@ Solo hace falta para vincular Spotify desde teléfonos y tabletas. Cuando Junkbo
    - **iPhone y iPad:** ábrelo e instala el perfil (Ajustes › General › VPN y gestión de dispositivos), y después actívalo en Ajustes › General › Información › Ajustes de confianza de certificados.
    - **Android:** Ajustes › Seguridad › Más ajustes › Instalar certificado › Certificado de CA. Firefox para Android además necesita "Usar certificados de terceros" (Ajustes › Acerca de › toca 5 veces el logo › Ajustes secretos).
 5. Arranca con `pnpm dev --host`. En la PC Junkbox queda en `https://127.0.0.1:5173` y en el teléfono en `https://192.168.1.50:5173`.
-6. En el panel de Spotify (Redirect URIs) registra `https://192.168.1.50:5173/spotify/callback` y `https://127.0.0.1:5173/spotify/callback` (con https activo, la de la PC también cambia).
-
-Si la IP de la PC cambia, repite los pasos 2 y 6. Para volver a http, quita las dos variables de `.env.local`.
+Si la IP de la PC cambia, repite el paso 2. Para volver a http, quita las dos variables de `.env.local`.
 - **Vista previa en DevTools:** en el iPhone no hay DevTools. Para ver errores de Safari en iPhone hace falta una Mac (Safari › Desarrollo); desde Windows, el modo dispositivo de Chrome, Edge o Brave sirve para revisar el diseño a 390 px.
 
 ### Navegadores compatibles
@@ -169,9 +167,9 @@ El frontend se publica como sitio estático en Vercel. `vercel.json` tiene dos r
 Pasos:
 
 1. En Vercel, **Add New › Project** e importa el repositorio del frontend. Vercel detecta Vite: build `pnpm build`, salida `dist`.
-2. En **Settings › Environment Variables** agrega `VITE_SPOTIFY_CLIENT_ID` (el Client ID público de Spotify). `VITE_API_BASE_URL` no hace falta: por defecto es `/api/v1`.
+2. No hacen falta variables de entorno: `VITE_API_BASE_URL` es `/api/v1` por defecto.
 3. Publica. La dirección queda como `https://<proyecto>.vercel.app`.
-4. En el panel de Spotify (Redirect URIs) registra `https://<proyecto>.vercel.app/spotify/callback`. En modo desarrollo, Spotify solo deja vincular a los usuarios agregados en **User Management**.
+4. Spotify se vincula en el backend (SPOT-01): en su app de Spotify aparte, la Redirect URI es `https://<proyecto>.vercel.app/api/v1/spotify/callback` (Vercel la reenvía al backend), la misma que `SPOTIFY_LINK_REDIRECT_URI` del backend. En modo desarrollo, Spotify solo deja vincular a los usuarios agregados en **User Management**.
 5. Si el backend cambia de dirección (por ejemplo al pasar a Heroku), cambia el destino de la primera regla de `vercel.json` y vuelve a publicar.
 
 El backend en Render se duerme tras unos minutos sin uso en el plan gratis: la primera petición puede tardar hasta un minuto. Antes de una presentación, abre la app un poco antes.
@@ -190,7 +188,7 @@ El backend en Render se duerme tras unos minutos sin uso en el plan gratis: la p
 | Fichas del catálogo | `/cancion/:id`, `/album/:id`, `/artista/:id` | Implementado (§7). Discografía con los endpoints del backend (sin cascada) y estrella "★ N" en cada fila (2026-12-04) | `GET /music/tracks\|albums\|artists/{id}`, `GET /music/artists/{id}/albums\|tracks`, `GET /reviews`, `GET /ratings/my` |
 | Calificaciones y Reseñas | `/resena/nueva?tipo=&id=`, `/resena/:id` (Reseña Completa) | Implementado (§8). Me gusta y Seguir reales en todas las tarjetas (§8.9). Comentarios reales: comentar, responder (un nivel), editar y eliminar los propios. Sin Me gusta en comentarios ni en calificaciones (LIKE-02, LIKE-03) | `POST/GET/DELETE /ratings`, `POST/GET/PUT/DELETE /reviews`, `GET /reviews/{id}`, `POST/DELETE /reviews/{id}/like`, `POST/DELETE /users/{id}/follow`, `GET/POST /reviews/{id}/comments`, `GET /comments/{id}/replies`, `PUT/DELETE /comments/{id}` |
 | Configuración | `/configuracion` (`?seccion=privacidad`) · menú del avatar | Implementado (§10). Frecuencia guardada en el backend (PREF-01; el backend todavía no la usa para generar recomendaciones). Guardar nombre, usuario y avatar, y cambiar el correo (USER-01). Privacidad con "Eliminar cuenta" (pide la contraseña; pendiente del backend, USER-05). Subir la foto desde el dispositivo, pendiente (USER-06) | `GET /auth/me`, `PATCH /users/me`, `POST /users/me/email`, `POST /users/me/email/confirm`, `GET/PATCH /users/me/preferences`, `POST /auth/password/change`, `POST /auth/password/forgot`, `POST /auth/logout`, `DELETE /users/me` (cuando exista) |
-| Spotify y Reproductor | `/spotify/callback` · Configuración · MiniPlayer | Implementado (§11): vinculación PKCE; reproductor con el Web Playback SDK en escritorio y Spotify Connect en teléfonos y tabletas (§11.3), Spotify Premium. Premium se descarta solo si Spotify indica que la cuenta no es Premium (`/v1/me` ya no envía `product` a las apps en modo desarrollo). Vista previa de 30 s y fragmento de la reseña, pendientes (PLAY-01, REV-03) | `accounts.spotify.com` (PKCE), `GET /v1/me`, `GET/PUT /v1/me/player…` (play, pause, seek, volume, devices) |
+| Spotify y Reproductor | Configuración · MiniPlayer | Implementado (§11): vinculación en el backend (SPOT-01); reproductor con el Web Playback SDK en escritorio y Spotify Connect en teléfonos y tabletas (§11.3), Spotify Premium. El backend no sabe si la cuenta es Premium: lo avisan el SDK (`account_error`) o Spotify (403). Vista previa de 30 s y fragmento de la reseña, pendientes (PLAY-01, REV-03) | `GET/DELETE /spotify/link`, `GET /spotify/token`, `user.spotify` en `/auth/me`; Spotify: `GET/PUT /v1/me/player…` (play, pause, seek, volume, devices) |
 | Perfil | `/perfil` (`?tab=calificaciones`), `/perfil/seguidores`, `/perfil/seguidos`, `/usuario/:username` (y sus listas) | Implementado (§12, §12.8): perfil de otros, Seguir, contadores de seguidores, seguidos y reseñas, y listas de seguidores y seguidos reales. Las listas de reseñas y calificaciones y sus estadísticas siguen en plantilla (PROF-01 a PROF-04) | `GET /auth/me`, `GET /users/{id}`, `GET /users/{id}/followers` y `/following`, `POST/DELETE /users/{id}/follow` |
 
 Los módulos se implementan **uno cada vez**. Las carencias del backend están en `SOLICITUDES_BACKEND.md`.

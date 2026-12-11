@@ -1292,69 +1292,48 @@ features/settings/
 
 Se implementa en dos pasos: **(1) vincular Spotify** desde Configuración y **(2) el SDK y el MiniPlayer** (ambos 2026-11-13). Decisiones del propietario (2026-11-13):
 - **Módulo:** `features/player`, con un proveedor propio.
-- **Dónde se guarda la vinculación:** en este navegador, de la forma más segura posible, y se mantiene entre visitas.
-- **URL de retorno:** `http://127.0.0.1:5173/spotify/callback`.
+- **Dónde se guarda la vinculación:** en este navegador, de la forma más segura posible, y se mantiene entre visitas. Reemplazado el 2026-12-09: ahora la guarda el backend (§11.1).
 - **MiniPlayer en móvil:** como en Figma; la flecha abre una vista ampliada con atrás, adelante y volumen.
 
-### 11.1 Vinculación con Spotify (PKCE)
+### 11.1 Vinculación con Spotify (backend, SPOT-01)
 
-**Flujo:** Authorization Code con PKCE, desde el navegador y sin secreto. Es el que Spotify recomienda para apps sin servidor propio; el backend no tiene integración por usuario (SPOT-01).
-1. "Vincular Cuenta de Spotify" (Configuración) genera un `code_verifier` y un `state` aleatorios (Web Crypto). Los guarda solo para esa vuelta en `sessionStorage` y redirige a `accounts.spotify.com/authorize`, con `code_challenge` S256 y los permisos mínimos: `streaming`, `user-read-email`, `user-read-private`, `user-read-playback-state` y `user-modify-playback-state`.
-2. Spotify vuelve a `/spotify/callback`. `SpotifyCallbackPage` comprueba el `state` y el usuario, cambia el código por los tokens (`POST /api/token` con el verifier) y regresa a Configuración. El intercambio se hace una sola vez aunque `StrictMode` repita el efecto.
-3. El access token se renueva con el refresh token (`grant_type=refresh_token`), una sola renovación a la vez. Si Spotify revoca la vinculación (400/401), se borra.
+Desde el 2026-12-09 la vinculación vive en el backend (SPOT-01, commit `8388b6b`; contrato en el README del backend, endpoints 36 a 39). Del 2026-11-13 al 2026-12-09 el frontend la hacía en el navegador con PKCE y el refresh token cifrado en `localStorage`; ese código se quitó (decisión del propietario, 2026-12-09).
 
-**Guardado** (`infrastructure/spotifyTokenVault.ts`):
+**Flujo:**
+1. "Vincular Cuenta de Spotify" (Configuración) pide `GET /spotify/link` y navega a `authorize_url` (`window.location.assign`).
+2. Tras el consentimiento, Spotify vuelve al backend (`/api/v1/spotify/callback`), que guarda los tokens cifrados y redirige a `/configuracion?spotify=linked` o `?spotify=error&reason=denied|expired|already_linked|not_allowed|failed`.
+3. Configuración (`useSpotifyLink`) muestra el resultado en la nota de la tarjeta, limpia la URL y refresca el perfil (`GET /auth/me`).
+4. El reproductor pide el access token con `GET /spotify/token` cuando lo necesita y lo guarda solo en memoria hasta un minuto antes de que venza. `404` significa que no hay cuenta vinculada (también si se quitó el acceso desde Spotify) y el MiniPlayer pide vincular.
+5. "Desvincular Spotify" llama a `DELETE /spotify/link` y quita `spotify` del perfil en memoria.
 
-| Dato | Dónde | Protección |
-|---|---|---|
-| Access token (1 h) | Solo memoria | Se pierde al recargar y se renueva. |
-| Refresh token | `localStorage` (`junkbox.spotify.<id de usuario>`) | Cifrado con AES-GCM 256. |
-| Clave AES | IndexedDB (`junkbox` › `keys`) | Creada **no extraíble**: la página puede usarla, pero no leerla ni copiarla, así que el token guardado no sirve fuera de este navegador. |
-| `code_verifier` y `state` | `sessionStorage`, solo durante la vinculación | Se borran al volver. |
+**Estado:** `user.spotify` (`{ display_name } | null`), que llega en `/auth/me`, login, registro y `PATCH /users/me`. Cerrar sesión **no** desvincula (decisión del backend); solo se olvida el token en memoria.
 
-Al **cerrar sesión** en Junkbox (menú del avatar o Configuración) o al **desvincular**, se borra. Cada usuario de Junkbox tiene su propia vinculación. Sin backend no hay protección completa contra un script malicioso dentro de la propia página; por eso sigue pendiente SPOT-01.
-
-**Dirección de desarrollo:**
-- Spotify no acepta `localhost` en las URLs de retorno, así que la vinculación usa `http://127.0.0.1:5173`.
-- Vite ahora escucha en `127.0.0.1` (`vite.config.ts`); `localhost` sigue funcionando.
-- La vinculación tiene que iniciarse en esa misma dirección: abierta desde `localhost`, Configuración deshabilita el botón y explica a dónde ir.
-- La sesión de Junkbox se guarda por dirección, así que en `127.0.0.1` hay que iniciar sesión una vez.
-- Se configura con `VITE_SPOTIFY_CLIENT_ID` y, si se usa otra dirección, con `VITE_SPOTIFY_REDIRECT_URI`. En el panel de Spotify hay que registrar la URL de retorno y, con la app en Development Mode, añadir la cuenta en "User Management".
+**Premium:** el backend no lo informa (Spotify no envía `product` a las apps en Development Mode). Se intenta reproducir siempre y avisan el SDK (`account_error`) o Spotify (`403 PREMIUM_REQUIRED`).
 
 **Configuración · "Tu cuenta de música":**
 - **Sin vincular:** "Spotify no vinculado" y el botón de Figma.
-- **Vinculado:** "Vinculado como <nombre>", con el icono `circle-check`, y "Desvincular Spotify" con el mismo botón (Figma solo dibuja el estado sin vincular; propuesta).
-- **Cuenta no Premium:** avisa que se necesita Premium para reproducir.
-- **Sin Client ID o fuera de `127.0.0.1`:** el botón se deshabilita con una nota que explica por qué.
+- **Vinculado:** "Vinculado como <nombre>" y "Desvincular Spotify" con el mismo botón (Figma solo dibuja el estado sin vincular; propuesta).
+- **Resultado de la vuelta y errores** (`503` del backend sin configurar, fallo al desvincular): en la nota de la tarjeta (decisión del propietario, 2026-12-09), con los mensajes sugeridos por el backend.
+
+**Configuración del backend:** una app de Spotify aparte, con `SPOTIFY_LINK_CLIENT_ID`, `SPOTIFY_LINK_CLIENT_SECRET`, `SPOTIFY_LINK_REDIRECT_URI` y `SPOTIFY_TOKEN_KEYS`. En local la URL de retorno es `http://127.0.0.1:8080/api/v1/spotify/callback`; publicado en Vercel, `https://<proyecto>.vercel.app/api/v1/spotify/callback` (Vercel la reenvía al backend). El frontend ya no usa `VITE_SPOTIFY_CLIENT_ID` ni la ruta `/spotify/callback`.
 
 **Estructura:**
 
 ```
 features/player/
-├── models/spotify.ts                    # Client ID, URL de retorno, permisos, tipos
-├── infrastructure/spotifyApi.ts         # accounts.spotify.com (token) y /v1/me
-├── infrastructure/spotifyTokenVault.ts  # refresh token cifrado (AES-GCM, clave no extraíble)
-├── services/spotifyAuthService.ts       # PKCE: vincular, completar, renovar, desvincular
+├── models/spotify.ts                    # Tipos del backend y de la Web API; resultado de la vuelta y sus mensajes
+├── infrastructure/spotifyLinkApi.ts     # GET/DELETE /spotify/link y GET /spotify/token (backend)
+├── infrastructure/spotifyApi.ts         # Web API de Spotify: reproducción, dispositivos, canción
+├── services/spotifyAuthService.ts       # Vincular, token en memoria, desvincular, olvidar
 ├── infrastructure/spotifyPlaybackSdk.ts # carga del Web Playback SDK y sus tipos
 ├── models/player.ts                     # estado del reproductor y reglas
-├── controllers/useSpotifyLink.ts        # estado para Configuración
+├── controllers/useSpotifyLink.ts        # estado y vuelta desde Spotify para Configuración
 ├── controllers/playerContext.ts         # usePlayer()
 ├── controllers/PlayerProvider.tsx       # SDK, reproducción y estado global
-└── views/                               # SpotifyCallbackPage, MiniPlayer, PlayerControls, PlayerSheet
+└── views/                               # MiniPlayer, PlayerControls, PlayerSheet
 ```
 
-**Verificación (2026-11-13):**
-
-| Prueba | Resultado |
-|---|---|
-| `pnpm typecheck` · `pnpm lint` | Correcto |
-| Vite en `127.0.0.1:5173` y en `localhost:5173` | Responden las dos |
-| Configuración desde `localhost` | Botón deshabilitado con la nota "Para vincular, abre Junkbox en http://127.0.0.1:5173…" |
-| Configuración desde `127.0.0.1` → "Vincular" | Lleva al inicio de sesión de Spotify con `client_id`, `redirect_uri` registrada, permisos, `code_challenge_method=S256` y `state` (Spotify aceptó la URL de retorno) |
-| `/spotify/callback?error=access_denied` | "Cancelaste la vinculación con Spotify." |
-| `/spotify/callback` con un `state` inventado | "La vinculación no es válida o caducó…" |
-| Vinculación completa con una cuenta real | Correcto (probada por el propietario). Primero falló con "redirect_uri: Not matching configuration" porque la URL de retorno no estaba registrada en el panel de Spotify; Spotify la comprueba después de iniciar sesión, por eso la prueba sin cuenta no lo detectó |
-| Volver con "Atrás" desde Spotify | El botón vuelve a "Vincular Cuenta de Spotify" (antes se quedaba en "Abriendo Spotify…" por la caché de páginas del navegador; se reinicia en `pageshow`) |
+`features/auth` suma el campo `spotify` en `UserProfile` y `authService.getCurrentUser()`.
 
 ### 11.2 Reproductor (SDK y MiniPlayer)
 
@@ -1481,7 +1460,7 @@ La canción del reproductor puede no estar en el catálogo de Junkbox: por ejemp
 - **Fin de la canción:** pausa al final o vuelta a 0 tras haber llegado al final. Si la app de Spotify tiene la reproducción automática activada y pone otra canción, el MiniPlayer la muestra.
 - **Permisos:** ninguno nuevo; `user-read-playback-state` y `user-modify-playback-state` ya estaban en `SPOTIFY_SCOPES`. Requiere Premium, igual que el SDK.
 
-**Vincular desde el teléfono:** `spotifyRedirectUri()` (`models/spotify.ts`) usa el origen actual si Spotify lo acepta (https o `127.0.0.1`); si no, `http://127.0.0.1:5173`. Cada origen debe estar registrado en el panel de Spotify. `VITE_SPOTIFY_REDIRECT_URI` sigue fijando una. La vinculación se guarda por origen y por navegador: en el teléfono hay que vincular aparte.
+**Vincular desde el teléfono:** desde SPOT-01 (2026-12-09) la vinculación está en el backend y vale para todos los dispositivos del usuario: basta con vincular una vez, desde cualquiera.
 
 **Decisión técnica tomada al implementar:** el plan proponía comprobar Widevine para elegir el SDK. Se descartó porque Brave lo trae desactivado hasta que el usuario lo acepta y habría mandado a escritorio a Connect. Se usa el tipo de puntero y, como respaldo, el `initialization_error` del SDK.
 
@@ -1746,3 +1725,4 @@ Además: probar las rutas del módulo con el backend en marcha (`pnpm dev`), rev
 | 2026-12-06 | Cambios del backend (USER-01, USER-03, PREF-01): el registro exige el nombre público y rechaza `search`/`suggestions`; el avatar por defecto lo pone el backend (el registro ya no lo envía y `avatar_url`/`display_name` son `string`); la frecuencia se lee con `GET` y se guarda con `PATCH /users/me/preferences` (capas nuevas `settings/infrastructure/preferencesApi.ts` y `settings/services/preferencesService.ts`; `httpClient` admite `PATCH`), con cambio inmediato que se revierte si falla, y se borra la clave vieja del navegador. Verificado: registro sin nombre o con `search` no envía la petición y muestra el error en el campo; registro completo `201` sin `avatar_url` (1440 claro y 390 oscuro). Verificado contra el servidor (1440 claro y 390 oscuro): carga con `GET`, al elegir "Diario" el `PATCH` responde 200 y muestra "Preferencia guardada.", sigue marcada al recargar, si el guardado falla vuelve a la opción anterior con el mensaje de error, y la clave vieja del navegador se borra. Sin errores en la consola. |
 | 2026-12-07 | Configuración · Información pública (USER-01): "Guardar cambios" guarda el nombre y el usuario con `PATCH /users/me` (solo lo que cambió; `409` y `429` en el campo "Usuario"); "Cambiar foto" con enlace, vista previa y "Quitar foto", también en móvil; el correo queda de solo lectura. `AuthContext` expone `updateUser`. Capas nuevas `settings/infrastructure/profileApi.ts`, `settings/services/profileService.ts`, `controllers/useProfilePhoto.ts` y `views/ProfilePhoto.tsx`. Verificado contra el servidor (1440 claro y 390 oscuro): nombre vacío bloqueado, nombre guardado, username ocupado, reservado, cambiado y bloqueado por 30 días con su fecha, enlace inválido, imagen que no carga, foto guardada (se actualiza en la Navbar y sigue tras recargar) y quitada. Sin errores en la consola. Nueva solicitud USER-06 (subir la foto). |
 | 2026-12-07 | Configuración: "Cambiar contraseña" con la actual y la nueva (USER-02) y "Cambiar correo" con enlace de confirmación, más la página `/confirmar-correo` (USER-01). El `401` de contraseña incorrecta se convierte en `WrongPasswordError` para no renovar la sesión. Verificado contra el servidor (1440 claro y 390 oscuro): campos vacíos, repetición distinta, nueva igual a la actual, actual incorrecta (un solo `POST`, sin renovar sesión), cambio correcto (tokens nuevos, la sesión sigue al recargar y se entra con la nueva), correo igual al actual, ocupado (`409`), contraseña incorrecta, enlace enviado, `/confirmar-correo` con token inválido y sin token. Sin errores en la consola. El caso `200` de `/confirmar-correo` necesita un enlace real del correo. |
+| 2026-12-09 | Spotify (SPOT-01): la vinculación pasa al backend (`GET/DELETE /spotify/link`, `GET /spotify/token`, `user.spotify`). Se quitan el PKCE del navegador, `spotifyTokenVault`, `SpotifyCallbackPage`, la ruta `/spotify/callback` y `VITE_SPOTIFY_CLIENT_ID`. Configuración muestra el resultado de la vuelta (`?spotify=`, `?reason=`) en la nota de la tarjeta; cerrar sesión ya no desvincula (§11.1). |

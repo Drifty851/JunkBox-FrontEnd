@@ -1,83 +1,48 @@
 /**
- * Configuración y tipos de la vinculación con Spotify (Authorization Code con PKCE, sin secreto).
- * Documentación: https://developer.spotify.com/documentation/web-api/tutorials/code-pkce-flow
+ * Tipos de Spotify. La vinculación de la cuenta vive en el backend (SPOT-01, commit 8388b6b):
+ * Authorization Code con PKCE y secreto en el servidor, con los tokens cifrados en la base. El
+ * navegador solo recibe access tokens de corta vida (GET /spotify/token).
  */
 
-/** Client ID público de la app de Spotify (.env.local). Sin él, la vinculación queda deshabilitada. */
-export const SPOTIFY_CLIENT_ID: string = import.meta.env.VITE_SPOTIFY_CLIENT_ID ?? ''
-
-/** Ruta de retorno del flujo OAuth dentro de Junkbox. */
-export const SPOTIFY_CALLBACK_PATH = '/spotify/callback'
-
-/** URL de retorno fija (opcional): si está, la vinculación solo funciona desde su origen. */
-const FIXED_REDIRECT_URI: string = import.meta.env.VITE_SPOTIFY_REDIRECT_URI ?? ''
-
-/** Origen por defecto en escritorio. Spotify no acepta "localhost" (desde 2025), sí la IP de loopback. */
-const LOOPBACK_ORIGIN = 'http://127.0.0.1:5173'
-
-/**
- * Spotify solo acepta URLs de retorno con https o con la IP de loopback. Desde el teléfono, Junkbox
- * se abre con https (certificado de desarrollo, README · "Probar en el teléfono").
- */
-export function isSecureLinkOrigin(origin: string): boolean {
-  const url = new URL(origin)
-  return url.protocol === 'https:' || url.hostname === '127.0.0.1'
+/** GET /api/v1/spotify/link → 200. */
+export interface SpotifyAuthorizeUrl {
+  authorize_url: string
 }
 
-/**
- * URL de retorno de la vinculación (2026-11-19): la del origen actual si Spotify la acepta
- * (`http://127.0.0.1:5173` en escritorio, `https://<IP de la PC>:5173` en el teléfono); si no, la de
- * loopback. Cada una debe estar registrada en el panel de Spotify. VITE_SPOTIFY_REDIRECT_URI fija una.
- */
-export function spotifyRedirectUri(): string {
-  if (FIXED_REDIRECT_URI) return FIXED_REDIRECT_URI
-  const origin = window.location.origin
-  return `${isSecureLinkOrigin(origin) ? origin : LOOPBACK_ORIGIN}${SPOTIFY_CALLBACK_PATH}`
-}
-
-/** Origen desde el que debe iniciarse la vinculación (el mismo de la URL de retorno). */
-export const spotifyLinkOrigin = (): string => new URL(spotifyRedirectUri()).origin
-
-/**
- * Permisos mínimos: reproducir en el navegador (streaming + Web Playback SDK, solo Premium),
- * controlar la reproducción y leer el perfil para saber si la cuenta es Premium.
- */
-export const SPOTIFY_SCOPES = [
-  'streaming',
-  'user-read-email',
-  'user-read-private',
-  'user-read-playback-state',
-  'user-modify-playback-state',
-] as const
-
-/** Respuesta de POST https://accounts.spotify.com/api/token. */
-export interface SpotifyTokenResponse {
+/** GET /api/v1/spotify/token → 200 (`Cache-Control: no-store`). */
+export interface SpotifyAccessToken {
   access_token: string
-  token_type: 'Bearer'
-  scope: string
-  /** Segundos de vida del access token (3600). */
+  /** Segundos de vida; el backend lo renueva si quedan menos de 5 minutos (5 a 60 min). */
   expires_in: number
-  /** Con PKCE, Spotify puede devolver uno nuevo en cada renovación: hay que guardarlo. */
-  refresh_token?: string
 }
 
-/** GET https://api.spotify.com/v1/me (campos que se usan). */
-export interface SpotifyProfile {
-  id: string
-  display_name: string | null
-  /**
-   * "premium" es necesario para reproducir. Spotify ya no lo envía a las apps en modo de desarrollo
-   * (comprobado el 2026-12-09: /v1/me solo trae id, nombre e imágenes), así que puede faltar.
-   */
-  product?: 'premium' | 'free' | 'open' | string
+/** Parámetro `reason` con que el backend vuelve a /configuracion?spotify=error. */
+export type SpotifyLinkErrorReason = 'denied' | 'expired' | 'already_linked' | 'not_allowed' | 'failed'
+
+/** Mensaje que se muestra en Configuración para un resultado de la vinculación. */
+export const spotifyLinkMessage = (result: SpotifyLinkResult): string =>
+  SPOTIFY_LINK_MESSAGES[result.status === 'linked' ? 'linked' : result.reason]
+
+/** Resultado de la vuelta desde Spotify, leído de la URL de Configuración. */
+export type SpotifyLinkResult = { status: 'linked' } | { status: 'error'; reason: SpotifyLinkErrorReason }
+
+/** Mensajes de cada resultado (los sugeridos en docs/solicitudes.md del backend, SPOT-01). */
+export const SPOTIFY_LINK_MESSAGES: Record<'linked' | SpotifyLinkErrorReason, string> = {
+  linked: 'Tu cuenta de Spotify quedó vinculada.',
+  denied: 'No se vinculó tu cuenta.',
+  expired: 'El enlace venció; inténtalo de nuevo.',
+  already_linked: 'Esa cuenta de Spotify ya está vinculada a otro usuario.',
+  not_allowed: 'Tu cuenta de Spotify aún no tiene acceso.',
+  failed: 'No se pudo vincular; inténtalo más tarde.',
 }
 
-/**
- * Solo se descarta Premium cuando Spotify lo dice (product presente y distinto de "premium"). Si el
- * dato falta, se intenta reproducir y Spotify responde 403 PREMIUM_REQUIRED cuando no es Premium.
- */
-export function isKnownNonPremium(profile: SpotifyProfile): boolean {
-  return profile.product !== undefined && profile.product !== 'premium'
+const LINK_ERROR_REASONS: readonly SpotifyLinkErrorReason[] = ['denied', 'expired', 'already_linked', 'not_allowed', 'failed']
+
+/** Interpreta `?spotify=` y `?reason=` de la URL de Configuración. `null` si no viene de Spotify. */
+export function parseSpotifyLinkResult(value: string | null, reason: string | null): SpotifyLinkResult | null {
+  if (value === 'linked') return { status: 'linked' }
+  if (value !== 'error') return null
+  return { status: 'error', reason: LINK_ERROR_REASONS.find((known) => known === reason) ?? 'failed' }
 }
 
 /** Dispositivo de Spotify Connect (GET /v1/me/player/devices y `device` de /me/player). */
@@ -108,10 +73,3 @@ export interface SpotifyCurrentPlayback {
   /** null si suena un anuncio o algo que no es una canción. */
   item: SpotifyTrack | null
 }
-
-/** Estado de la vinculación que ve la interfaz. */
-export type SpotifyLinkStatus =
-  | { status: 'checking' }
-  | { status: 'unlinked' }
-  | { status: 'linked'; profile: SpotifyProfile }
-  | { status: 'error'; message: string }

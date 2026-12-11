@@ -211,18 +211,6 @@ SEARCH-01 a SEARCH-04 se resolvieron en el backend (2026-11-17). Desde el 2026-1
 
 **Plan de reproducción (decisión del propietario, 2026-11-19):** escritorio con el Web Playback SDK; teléfonos y tabletas con Spotify Connect (la app de Spotify) y el MiniPlayer de Junkbox; sin vincular, vista previa de 30 s (PLAY-01); fragmento de 5 a 30 s en las reseñas (REV-03). Ver `FrontEnd/implementacion.md` §11.3.
 
-### SPOT-01 · Enlazar la cuenta de Spotify del usuario
-- **Estado:** Pendiente · **Responsable:** Backend · **Bloqueante:** no.
-- **Qué pasa:** el reproductor usa el Web Playback SDK, que necesita un token **del usuario** con Premium (scope `streaming`). El backend solo tiene credenciales de la app (Client Credentials).
-- **Qué se pide:**
-  - `GET /api/v1/spotify/link` → `200 { authorize_url }` (Authorization Code; el backend guarda `state`).
-  - `GET /api/v1/spotify/callback?code=&state=` → guarda `access_token`, `refresh_token` y `expires_at` cifrados y asociados al usuario; redirige a `{FRONTEND_URL}/configuracion`.
-  - `GET /api/v1/spotify/token` → `200 { access_token, expires_in }` (renovado en el servidor) · `404` si no está vinculado.
-  - `DELETE /api/v1/spotify/link` → desvincular.
-  - `GET /auth/me` podría incluir `spotify: { linked, display_name, product } | null`.
-- **Alternativa en el frontend (implementada 2026-11-13, `FrontEnd/implementacion.md` §11.1):** Authorization Code con **PKCE** desde el navegador (sin secreto). El access token vive solo en memoria; el refresh token se guarda en `localStorage`, por usuario de Junkbox, **cifrado** con AES-GCM y una clave no extraíble guardada en IndexedDB. Se borra al cerrar sesión o desvincular. La vinculación no sobrevive a otro navegador o dispositivo y no está protegida por completo contra un script malicioso en la página.
-- **Impacto en el frontend:** cuando exista, solo cambia `features/player/services/spotifyAuthService.ts` (y desaparece el guardado local); el resto se queda igual.
-
 ### PLAY-01 · Vista previa de 30 s
 - **Estado:** Pendiente · **Responsable:** Backend · **Bloqueante:** no (bloquea la fase 2 del reproductor).
 - **Qué pasa:** el propietario decidió (2026-11-19) que quien no vincula su cuenta de Spotify (o no tiene Premium) escuche 30 s de cada canción en el MiniPlayer, con el mensaje "Requieres vincular tu cuenta para escuchar la canción completa". Spotify ya no envía `preview_url` a apps nuevas (motivo por el que HOME-06 se descartó), así que hace falta otra fuente.
@@ -253,23 +241,6 @@ SEARCH-01 a SEARCH-04 se resolvieron en el backend (2026-11-17). Desde el 2026-1
 **Endpoints que usa:** `GET /music/tracks|albums|artists/{id}`, `GET /music/search` (cascada), `POST /ratings`, `GET /ratings/my`, `DELETE /ratings/{id}`, `GET|POST /reviews`, `PUT|DELETE /reviews/{id}`.
 
 **Decisión del propietario (2026-11-06):** al abrir una canción, un álbum o un artista se recopila en cascada la información del artista, sus álbumes y las canciones de esos álbumes, para que queden guardados en la base y sus imágenes aparezcan en las fichas.
-
-### CAT-01 · Sincronizar la discografía de un artista desde Spotify
-- **Estado:** Resuelta para las fichas (2026-12-04) · **Responsable:** Backend · **Bloqueante:** no.
-- **Actualización 2026-11-19:** SEARCH-02 (commit `fc7c9d5`) cubre gran parte: álbumes y sencillos del artista (hasta 50, cada 7 días), canciones completadas con las de sus álbumes, pistas completas de cada álbum y la foto del artista en `GET /music/artists/{id}`. El backend deja fuera de alcance la sincronización completa del catálogo. Cuando el frontend pase la ficha de artista a esos endpoints y deje la cascada, se revisará si CAT-01 se puede cerrar.
-- **Qué pasa:** la única forma que tiene el frontend de traer datos de Spotify a la base es `/music/search`, y solo consulta Spotify si no hay buenos resultados locales (SEARCH-01). Prueba en vivo de la cascada (2026-11-06), buscando `type=track q="<álbum> <artista>"` por cada álbum:
-  - **Funciona** cuando la búsqueda acaba en Spotify: BBO 1 → 10 de 11 canciones, TRES CREUS 0 → 10 de 10, Starboy 0 → 11 de 18, Hurry Up Tomorrow 0 → 16 de 22.
-  - **No funciona** cuando hay canciones del CSV con títulos parecidos: Will Of The People (Muse) 0 de 10, After Hours 2 de 14, los sencillos de Knights of Cydonia y Blinding Lights 0. Las canciones del CSV nunca quedan enlazadas a su álbum.
-  - **Artistas del CSV sin foto:** Muse y The Weeknd tienen `image_url: null`, porque la búsqueda de artistas los encuentra en local y nunca consulta Spotify.
-  - Además, la cascada cuesta 1 llamada por álbum (≈ 3–5 s por artista).
-- **Qué se pide:**
-  - Endpoint: `POST /api/v1/music/artists/{id}/sync` (Bearer), o hacerlo automáticamente al pedir el detalle de un artista con `spotify_id`.
-  - Que importe de Spotify (`/artists/{id}`, `/artists/{id}/albums`, `/albums/{id}/tracks`) el artista con su imagen, todos sus álbumes y sencillos con imagen, y todas sus canciones enlazadas a su álbum. Si una canción ya existe en `song_metadata` (mismo `track_id`), que se le asigne `album_id` y `artist_id`.
-  - Response: `200 { artist: ArtistDetail, albums: AlbumDetail[] }` o `202` si se hace en segundo plano.
-  - Errores: `404` si el artista no existe · `502` si Spotify falla.
-  - Junto con SEARCH-02 (`/artists/{id}/albums` y `/tracks`), la ficha de artista sería una o dos llamadas.
-- **Alternativa en el frontend (implementada, §7.3):** cascada con `/music/search` (artista → `type=album q=<artista>` → `type=track q="<álbum> <artista>"` por álbum incompleto, con concurrencia limitada y una sola vez por sesión). Completa lo que puede; lo demás se muestra tal como está en la base.
-- **Impacto en el frontend:** discografías y álbumes incompletos, y artistas del CSV sin foto.
 
 ### RATE-01 · Reparto de votos por estrellas
 - **Estado:** Pendiente · **Responsable:** Backend · **Bloqueante:** no.
@@ -430,3 +401,4 @@ Decisión del propietario (2026-11-15): **mi perfil** (`/perfil`) sin bio. Despu
 | 2026-12-06 | Revisión del backend (commits `4aa2b18` a `a28fe2c`). **Resueltas y retiradas: USER-03** (el backend asigna el robot; el registro ya no lo envía y `avatar_url`/`display_name` nunca son `null`) **y PREF-01** (el frontend guarda la frecuencia con `GET`/`PATCH /users/me/preferences` y descarta lo guardado en el navegador; el backend todavía no la usa). USER-01 y USER-02, resueltas en el backend y pendientes en Configuración; el registro ya exige el nombre público. §1 suma los endpoints nuevos y `PATCH`. Las migraciones 16 a 19 ya están aplicadas y la frecuencia se probó contra el servidor. |
 | 2026-12-07 | USER-01 en Configuración: nombre, usuario y foto por enlace con `PATCH /users/me` (falta el cambio de correo). **Nueva USER-06:** subir la foto de perfil desde el dispositivo (`POST /users/me/avatar`, `multipart/form-data`). |
 | 2026-12-07 | **Resueltas y retiradas: USER-01** (el frontend cambia el correo con "Cambiar correo" y la nueva página `/confirmar-correo`) **y USER-02** ("Cambiar contraseña" con la actual y la nueva; guarda el par de tokens nuevo). El `401` de contraseña incorrecta de los dos endpoints se distingue del de sesión caducada por su mensaje. |
+| 2026-12-09 | Revisión del backend (commits `8388b6b` y `035ab5f`; respuestas en `Backend/junkbox-backend/docs/solicitudes.md`). **Resueltas y retiradas: SPOT-01** (el frontend ya vincula con `GET/DELETE /spotify/link`, pide el token con `GET /spotify/token` y lee `user.spotify`; se quitó el PKCE del navegador, `FrontEnd/implementacion.md` §11.1) y **CAT-01** (`POST /music/artists/{id}/sync` y `discography: { status, synced_at }` en el detalle del artista; la sincronización es automática al abrir el artista, y el frontend aún no vuelve a pedir los álbumes cuando `status` pasa de `syncing` a `done`). Las dos traen migraciones nuevas (`20261209000020_spotify_links.sql`, `20261210000021_catalog_sync.sql`). |

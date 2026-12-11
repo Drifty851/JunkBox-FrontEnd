@@ -1,22 +1,50 @@
 import { useEffect, useState } from 'react'
+import { useSearchParams } from 'react-router'
+import { ApiError } from '../../../shared/api/httpClient'
 import { useAuth } from '../../auth/controllers/authContext'
-import type { SpotifyLinkStatus } from '../models/spotify'
+import { authService } from '../../auth/services/authService'
+import { parseSpotifyLinkResult, spotifyLinkMessage } from '../models/spotify'
 import { spotifyAuthService } from '../services/spotifyAuthService'
 
+/** Aviso de la tarjeta de Spotify en Configuración. */
+export interface SpotifyLinkNotice {
+  kind: 'success' | 'error'
+  message: string
+}
+
+const errorMessage = (error: unknown, fallback: string): string =>
+  error instanceof ApiError && error.status === 503 ? 'La vinculación con Spotify no está disponible en el servidor.' : fallback
+
 /**
- * Estado de la vinculación con Spotify para Configuración: comprueba la cuenta vinculada en este
- * navegador (y si es Premium), e inicia o quita la vinculación.
+ * Vinculación con Spotify para Configuración (SPOT-01). El estado sale de `user.spotify`; vincular
+ * navega a la URL que da el backend, y al volver (/configuracion?spotify=…&reason=…) se muestra el
+ * resultado, se limpia la URL y se refresca el perfil.
  */
 export function useSpotifyLink() {
-  const { user } = useAuth()
-  const userId = user?.id ?? null
-  // `version` vuelve a cargar el perfil tras desvincular; el estado se deriva por clave.
-  const [version, setVersion] = useState(0)
-  const [loaded, setLoaded] = useState<{ key: string; status: SpotifyLinkStatus } | null>(null)
+  const { user, updateUser } = useAuth()
+  const [params, setParams] = useSearchParams()
   const [starting, setStarting] = useState(false)
+  const [unlinking, setUnlinking] = useState(false)
+  const [notice, setNotice] = useState<SpotifyLinkNotice | null>(null)
 
-  const key = `${userId}:${version}`
-  const linked = userId !== null && spotifyAuthService.hasLink(userId)
+  // Vuelta desde Spotify: mensaje, URL limpia y perfil actualizado (trae `spotify`).
+  const spotifyParam = params.get('spotify')
+  const reasonParam = params.get('reason')
+  useEffect(() => {
+    const result = parseSpotifyLinkResult(spotifyParam, reasonParam)
+    if (!result) return
+    queueMicrotask(() => setNotice({ kind: result.status === 'linked' ? 'success' : 'error', message: spotifyLinkMessage(result) }))
+    setParams(
+      (current) => {
+        const next = new URLSearchParams(current)
+        next.delete('spotify')
+        next.delete('reason')
+        return next
+      },
+      { replace: true },
+    )
+    authService.getCurrentUser().then(updateUser, () => undefined)
+  }, [spotifyParam, reasonParam, setParams, updateUser])
 
   // Al volver con "Atrás" desde Spotify, el navegador restaura la página tal cual (bfcache) y el
   // botón se quedaba en "Abriendo Spotify…": se reinicia al mostrarse de nuevo.
@@ -28,51 +56,38 @@ export function useSpotifyLink() {
     return () => window.removeEventListener('pageshow', onPageShow)
   }, [])
 
-  useEffect(() => {
-    if (!userId || !spotifyAuthService.hasLink(userId)) return
-    let cancelled = false
-    spotifyAuthService
-      .getProfile(userId)
-      .then((profile) => !cancelled && setLoaded({ key, status: { status: 'linked', profile } }))
-      .catch((error: unknown) => {
-        if (cancelled) return
-        const unlinked = !spotifyAuthService.hasLink(userId)
-        setLoaded({
-          key,
-          status: unlinked
-            ? { status: 'unlinked' }
-            : { status: 'error', message: error instanceof Error ? error.message : 'No se pudo contactar con Spotify.' },
-        })
-      })
-    return () => {
-      cancelled = true
-    }
-  }, [userId, key])
-
-  const status: SpotifyLinkStatus = !linked
-    ? { status: 'unlinked' }
-    : loaded?.key === key
-      ? loaded.status
-      : { status: 'checking' }
-
   async function link() {
-    if (!userId || starting) return
+    if (!user || starting) return
     setStarting(true)
-    await spotifyAuthService.startLink(userId, window.location.pathname)
+    setNotice(null)
+    try {
+      await spotifyAuthService.startLink()
+    } catch (error) {
+      setStarting(false)
+      setNotice({ kind: 'error', message: errorMessage(error, 'No se pudo iniciar la vinculación. Inténtalo de nuevo.') })
+    }
   }
 
-  function unlink() {
-    if (!userId) return
-    spotifyAuthService.unlink(userId)
-    setVersion((value) => value + 1)
+  async function unlink() {
+    if (!user || unlinking) return
+    setUnlinking(true)
+    setNotice(null)
+    try {
+      await spotifyAuthService.unlink()
+      updateUser({ ...user, spotify: null })
+    } catch (error) {
+      setNotice({ kind: 'error', message: errorMessage(error, 'No se pudo desvincular. Inténtalo de nuevo.') })
+    } finally {
+      setUnlinking(false)
+    }
   }
 
   return {
-    status,
-    configured: spotifyAuthService.isConfigured(),
-    onLinkOrigin: spotifyAuthService.isOnLinkOrigin(),
-    linkOrigin: spotifyAuthService.linkOrigin(),
+    /** Cuenta vinculada (`null` si no hay). */
+    account: user?.spotify ?? null,
     starting,
+    unlinking,
+    notice,
     link,
     unlink,
   }

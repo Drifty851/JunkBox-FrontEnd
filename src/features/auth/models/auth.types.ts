@@ -16,6 +16,17 @@ export interface UserProfile {
   /** El usuario confirmó su correo con el enlace de verificación (commit 51ec315). */
   email_verified: boolean
   created_at: string
+  /**
+   * Cuenta de Spotify vinculada en el backend (SPOT-01, commit 8388b6b); `null` si no hay.
+   * Llega en /auth/me, login, registro y PATCH /users/me.
+   */
+  spotify: LinkedSpotifyAccount | null
+}
+
+/** domain.UserSpotify: datos de la cuenta de Spotify vinculada que expone el backend. */
+export interface LinkedSpotifyAccount {
+  /** Nombre visible en Spotify; puede faltar según la cuenta. */
+  display_name: string | null
 }
 
 /** dto.LoginRequest: POST /auth/login. `identifier` admite email o username. */
