@@ -2,20 +2,27 @@ import { useCallback, useMemo, useState, type ReactNode } from 'react'
 import { ApiError } from '../../../shared/api/httpClient'
 import { useAuth } from '../../auth/controllers/authContext'
 import { socialService } from '../services/socialService'
-import { followKey, likeKey, SocialContext, type LikeState, type SocialContextValue } from './socialContext'
+import { followKey, likeKey, saveKey, SocialContext, type LikeState, type SocialContextValue } from './socialContext'
 
 interface SocialStore {
   /** Usuario de la sesión: al cambiar (o cerrar sesión) el estado empieza de cero. */
   owner: string | null
   following: Map<string, boolean>
   likes: Map<string, LikeState>
+  saves: Map<string, boolean>
   pending: Set<string>
 }
 
-const emptyStore = (owner: string | null): SocialStore => ({ owner, following: new Map(), likes: new Map(), pending: new Set() })
+const emptyStore = (owner: string | null): SocialStore => ({
+  owner,
+  following: new Map(),
+  likes: new Map(),
+  saves: new Map(),
+  pending: new Set(),
+})
 
 /**
- * Estado social compartido (decisión del propietario, 2026-11-19): Seguir y Me gusta quedan
+ * Estado social compartido (decisión del propietario, 2026-11-19): Seguir, Me gusta y Guardar (REV-01) quedan
  * sincronizados en todas las tarjetas sin recargar. Guarda solo lo que el usuario cambia en la
  * sesión; el resto sale de cada respuesta del backend. Los cambios se muestran al instante y, si el
  * backend falla, se revierten (un 401 sin renovación cierra la sesión). Vive en src/app/App.tsx.
@@ -37,6 +44,7 @@ export function SocialProvider({ children }: { children: ReactNode }) {
           owner: base.owner,
           following: new Map(base.following),
           likes: new Map(base.likes),
+          saves: new Map(base.saves),
           pending: new Set(base.pending),
         }
         apply(draft)
@@ -104,9 +112,43 @@ export function SocialProvider({ children }: { children: ReactNode }) {
     [change, onError],
   )
 
+  const setSaved = useCallback(
+    (reviewId: string, save: boolean) => {
+      const key = saveKey(reviewId)
+      change((draft) => {
+        draft.saves.set(reviewId, save)
+        draft.pending.add(key)
+      })
+      socialService
+        .setSaved(reviewId, save)
+        .then((result) =>
+          change((draft) => {
+            draft.saves.set(reviewId, result.saved)
+            draft.pending.delete(key)
+          }),
+        )
+        .catch((error: unknown) => {
+          change((draft) => {
+            draft.saves.set(reviewId, !save)
+            draft.pending.delete(key)
+          })
+          onError(error)
+        })
+    },
+    [change, onError],
+  )
+
   const value = useMemo<SocialContextValue>(
-    () => ({ following: current.following, likes: current.likes, pending: current.pending, setFollowing, setLiked }),
-    [current.following, current.likes, current.pending, setFollowing, setLiked],
+    () => ({
+      following: current.following,
+      likes: current.likes,
+      saves: current.saves,
+      pending: current.pending,
+      setFollowing,
+      setLiked,
+      setSaved,
+    }),
+    [current.following, current.likes, current.saves, current.pending, setFollowing, setLiked, setSaved],
   )
 
   return <SocialContext.Provider value={value}>{children}</SocialContext.Provider>

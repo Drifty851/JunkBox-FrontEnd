@@ -5,7 +5,7 @@ import { useAuth } from '../../auth/controllers/authContext'
 import { userProfilePath } from '../../profile/models/profile'
 import type { Review } from '../../reviews/models/review.types'
 import { reviewPath } from '../../reviews/models/reviewDetail'
-import { useFollow, useLike } from '../controllers/socialContext'
+import { useFollow, useLike, useSave } from '../controllers/socialContext'
 
 /** Lo reseñado (cabecera de la tarjeta). */
 export interface ReviewedMusicPreview {
@@ -33,6 +33,7 @@ export function SocialReviewCard({ review, music, full = false }: SocialReviewCa
   const author = review.author
   const follow = useFollow(author.id, review.following_author)
   const like = useLike(review.id, review.liked_by_me, review.likes_count)
+  const save = useSave(review.id, review.saved_by_me)
   const name = author.display_name?.trim() || author.username
   const own = user?.id === author.id
 
@@ -58,6 +59,7 @@ export function SocialReviewCard({ review, music, full = false }: SocialReviewCa
       }}
       follow={own ? undefined : { following: follow.following, pending: follow.pending, onToggle: follow.toggle }}
       like={{ liked: like.liked, count: like.count, pending: like.pending, onToggle: like.toggle }}
+      save={{ saved: save.saved, pending: save.pending, onToggle: save.toggle }}
     />
   )
 }

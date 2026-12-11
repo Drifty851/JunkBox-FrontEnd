@@ -25,11 +25,14 @@ export function ProfileTabList<T extends string>({
   active,
   onSelect,
   label,
+  scrollable = false,
 }: {
   tabs: TabItem<T>[]
   active: T
   onSelect: (tab: T) => void
   label: string
+  /** Desplazamiento horizontal cuando las pestañas no caben (mi perfil en móvil, con "Guardadas"). */
+  scrollable?: boolean
 }) {
   const refs = useRef<Partial<Record<T, HTMLElement | null>>>({})
 
@@ -43,7 +46,12 @@ export function ProfileTabList<T extends string>({
   }
 
   return (
-    <div role="tablist" aria-label={label} onKeyDown={onKeyDown} className="flex w-full items-start gap-6 border-b border-line">
+    <div
+      role="tablist"
+      aria-label={label}
+      onKeyDown={onKeyDown}
+      className={cn('flex w-full items-start gap-6 border-b border-line', scrollable && 'overflow-x-auto [scrollbar-width:none]')}
+    >
       {tabs.map((tab) => {
         const selected = tab.id === active
         const props = {

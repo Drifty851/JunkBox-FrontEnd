@@ -11,6 +11,7 @@ import { useProfileController } from '../controllers/useProfileController'
 import { connectionsPath, memberSince, panelId, PROFILE_PATH, PROFILE_TAB_PARAM, tabId, type ConnectionsTab, type ProfileStats, type ProfileTab } from '../models/profile'
 import { FollowButton } from './FollowButton'
 import { ProfileTabList, RatingsTab, ReviewsTab, SinDatos, type TabItem } from './ProfileTabs'
+import { SavedTab } from './SavedTab'
 
 /** Cada contador lleva a su parte: Reseñas y Calificaciones a su pestaña; Seguidores y Seguidos a su página. */
 const STAT_LABELS: { key: keyof ProfileStats; label: string; tab?: ProfileTab; connections?: ConnectionsTab }[] = [
@@ -23,6 +24,8 @@ const STAT_LABELS: { key: keyof ProfileStats; label: string; tab?: ProfileTab; c
 const OWN_TABS: TabItem<ProfileTab>[] = [
   { id: 'reviews', label: 'Mis Reseñas' },
   { id: 'ratings', label: 'Historial de Calificaciones' },
+  // REV-01 (2026-12-10): no está en Figma; solo en mi perfil.
+  { id: 'saved', label: 'Guardadas' },
 ]
 const OTHER_TABS: TabItem<ProfileTab>[] = [
   { id: 'reviews', label: 'Reseñas' },
@@ -144,7 +147,7 @@ export function ProfilePage() {
         </dl>
       </header>
 
-      <ProfileTabList tabs={isOwn ? OWN_TABS : OTHER_TABS} active={tab} onSelect={selectTab} label="Secciones del perfil" />
+      <ProfileTabList tabs={isOwn ? OWN_TABS : OTHER_TABS} active={tab} onSelect={selectTab} label="Secciones del perfil" scrollable={isOwn} />
 
       <div
         id={panelId(tab)}
@@ -152,10 +155,12 @@ export function ProfilePage() {
         aria-labelledby={tabId(tab)}
         className="flex w-full flex-col gap-6 md:gap-6 xl:flex-row xl:items-start xl:gap-12"
       >
-        {tab === 'reviews' ? (
-          <ReviewsTab memberSince={isOwn ? (user ? memberSince(user.created_at) : null) : other ? memberSince(other.created_at) : null} own={isOwn} />
-        ) : (
+        {tab === 'saved' && isOwn && user ? (
+          <SavedTab userId={user.id} />
+        ) : tab === 'ratings' ? (
           <RatingsTab name={name} summary={summary} own={isOwn} />
+        ) : (
+          <ReviewsTab memberSince={isOwn ? (user ? memberSince(user.created_at) : null) : other ? memberSince(other.created_at) : null} own={isOwn} />
         )}
       </div>
     </div>

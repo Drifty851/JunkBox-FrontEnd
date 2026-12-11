@@ -23,7 +23,7 @@ export function useProfileController() {
   const { username } = useParams()
   const isOwn = !username || username === user?.username
   const [params, setParams] = useSearchParams()
-  const tab = tabFromParam(params.get('tab'))
+  const tab = tabFromParam(params.get('tab'), isOwn)
   // Mi perfil se pide por id: el username puede no servir en la URL (cuentas antiguas con espacios
   // o mayúsculas, que el backend ya no admite al registrar; encontrado el 2026-11-19).
   const lookup = isOwn ? (user?.id ?? null) : (username ?? null)

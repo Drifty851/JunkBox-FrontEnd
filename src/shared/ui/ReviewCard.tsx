@@ -1,3 +1,4 @@
+import bookmarkIcon from '../../assets/icons/bookmark.svg'
 import likeIcon from '../../assets/icons/like.svg'
 import messageSquareIcon from '../../assets/icons/message-square.svg'
 import type { ReactNode } from 'react'
@@ -40,14 +41,22 @@ export interface LikeControl {
   onToggle: () => void
 }
 
+/** Guardar la reseña (REV-01). Sin contador: los guardados son privados. */
+export interface SaveControl {
+  saved: boolean
+  pending: boolean
+  onToggle: () => void
+}
+
 const likesLabel = (count: number) => (count === 1 ? '1 Me gusta' : `${count} Me gusta`)
 const commentsLabel = (count: number) => (count === 1 ? '1 comentario' : `${count} comentarios`)
 
 /**
  * ReviewCard (Figma · 14296:11962). Escritorio (ReviewCard-21): tarjeta con borde, padding 20,
  * fondo surface/default-5 y título 22. Móvil (ReviewCard-22): sin borde ni padding, título 18.
- * Acciones (decisión del propietario, 2026-11-15): solo Me gusta y Comentarios; Guardar y "más
- * opciones" se quitaron. "N comentarios" (Figma) abre la Reseña Completa (`reviewHref`).
+ * Acciones: Me gusta, Comentarios y, con `save`, Guardar (bookmark de Figma; vuelve el 2026-12-10
+ * con REV-01, decisión del propietario). "Más opciones" sigue fuera. "N comentarios" (Figma) abre la
+ * Reseña Completa (`reviewHref`). Guardada, el bookmark va en `accent`, como el Me gusta dado.
  * Interacciones (2026-11-19): `follow` pinta Seguir / Siguiendo (sin él no hay botón: reseña propia)
  * y `like` hace pulsable el Me gusta; dado, el corazón y el contador van en `accent` (Figma no tiene
  * esa variante; decisión del propietario).
@@ -60,12 +69,14 @@ export function ReviewCard({
   full = false,
   follow,
   like,
+  save,
 }: {
   review: ReviewCardData
   className?: string
   full?: boolean
   follow?: FollowControl
   like?: LikeControl
+  save?: SaveControl
 }) {
   return (
     <article
@@ -152,6 +163,21 @@ export function ReviewCard({
             <MaskIcon src={messageSquareIcon} size={18} className="bg-fg" />
             {commentsLabel(review.comments)}
           </span>
+        )}
+        {save && (
+          <button
+            type="button"
+            onClick={save.onToggle}
+            aria-pressed={save.saved}
+            aria-disabled={save.pending || undefined}
+            aria-label={save.saved ? 'Quitar de guardadas' : 'Guardar reseña'}
+            className={cn(
+              'flex cursor-pointer rounded focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-fg',
+              save.pending && 'cursor-progress',
+            )}
+          >
+            <MaskIcon src={bookmarkIcon} size={18} className={save.saved ? 'bg-accent' : 'bg-fg'} />
+          </button>
         )}
       </footer>
     </article>

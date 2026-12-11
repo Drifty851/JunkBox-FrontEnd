@@ -11,16 +11,20 @@ export interface SocialContextValue {
   following: ReadonlyMap<string, boolean>
   /** Lo que el usuario cambió en esta sesión, por id de reseña. */
   likes: ReadonlyMap<string, LikeState>
-  /** Peticiones en curso: `follow:<id>` y `like:<id>`. */
+  /** Lo que el usuario guardó o quitó en esta sesión, por id de reseña (REV-01). */
+  saves: ReadonlyMap<string, boolean>
+  /** Peticiones en curso: `follow:<id>`, `like:<id>` y `save:<id>`. */
   pending: ReadonlySet<string>
   setFollowing: (userId: string, follow: boolean) => void
   setLiked: (reviewId: string, like: boolean, currentCount: number) => void
+  setSaved: (reviewId: string, save: boolean) => void
 }
 
 export const SocialContext = createContext<SocialContextValue | null>(null)
 
 export const followKey = (userId: string) => `follow:${userId}`
 export const likeKey = (reviewId: string) => `like:${reviewId}`
+export const saveKey = (reviewId: string) => `save:${reviewId}`
 
 /** Acceso al estado social. Debe usarse dentro de <SocialProvider> (src/app/App.tsx). */
 function useSocial(): SocialContextValue {
@@ -53,4 +57,15 @@ export function useLike(reviewId: string, serverLiked: boolean, serverCount: num
     if (!busy) setLiked(reviewId, !value.liked, value.count)
   }, [busy, setLiked, reviewId, value.liked, value.count])
   return { liked: value.liked, count: value.count, pending: busy, toggle }
+}
+
+/** Guardar una reseña (`saved_by_me`), con el mismo criterio que `useFollow`. */
+export function useSave(reviewId: string, serverSaved: boolean) {
+  const { saves, pending, setSaved } = useSocial()
+  const value = saves.get(reviewId) ?? serverSaved
+  const busy = pending.has(saveKey(reviewId))
+  const toggle = useCallback(() => {
+    if (!busy) setSaved(reviewId, !value)
+  }, [busy, setSaved, reviewId, value])
+  return { saved: value, pending: busy, toggle }
 }

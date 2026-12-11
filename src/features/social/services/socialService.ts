@@ -1,6 +1,19 @@
 import { authService } from '../../auth/services/authService'
 import { socialApi } from '../infrastructure/socialApi'
-import type { CommentPage, ConnectionKind, ConnectionsPage, FeedPage, FeedTab, LikeResult, PublicProfile, ReviewComment, UserSearchPage, UserSuggestion } from '../models/social.types'
+import type {
+  CommentPage,
+  ConnectionKind,
+  ConnectionsPage,
+  FeedPage,
+  FeedTab,
+  LikeResult,
+  PublicProfile,
+  ReviewComment,
+  SavedReviewsPage,
+  SaveResult,
+  UserSearchPage,
+  UserSuggestion,
+} from '../models/social.types'
 
 const call = <T>(request: (token: string) => Promise<T>) => authService.withAccessToken(request)
 
@@ -64,6 +77,16 @@ export const socialService = {
   /** Dar o quitar Me gusta a una reseña. */
   setLiked(reviewId: string, like: boolean): Promise<LikeResult> {
     return call((token) => socialApi.setLiked(reviewId, like, token))
+  },
+
+  /** Guardar o quitar una reseña de mis guardados (REV-01). */
+  setSaved(reviewId: string, save: boolean): Promise<SaveResult> {
+    return call((token) => socialApi.setSaved(reviewId, save, token))
+  },
+
+  /** Una página de mis reseñas guardadas. Sin `cursor`, la primera. */
+  getSavedReviewsPage(cursor: string | null, signal?: AbortSignal): Promise<SavedReviewsPage> {
+    return call((token) => socialApi.getSavedReviews({ limit: FEED_PAGE_SIZE, cursor }, token, signal))
   },
 
   /** Una página de comentarios principales de una reseña o de respuestas de un comentario. */

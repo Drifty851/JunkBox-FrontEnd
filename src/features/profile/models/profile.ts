@@ -1,13 +1,17 @@
 /** Ruta de mi perfil (Navbar y BottomBar · "Perfil"). */
 export const PROFILE_PATH = '/perfil'
 
-/** Pestañas de Figma: "Mis Reseñas" (Perfil Público) e "Historial de Calificaciones". */
-export type ProfileTab = 'reviews' | 'ratings'
+/**
+ * Pestañas de Figma: "Mis Reseñas" (Perfil Público) e "Historial de Calificaciones". "Guardadas"
+ * (REV-01, 2026-12-10) no está en Figma y solo existe en mi perfil.
+ */
+export type ProfileTab = 'reviews' | 'ratings' | 'saved'
 
 /** Valor de `?tab=` de cada pestaña (la URL se puede compartir y "atrás" vuelve a la anterior). */
 export const PROFILE_TAB_PARAM: Record<ProfileTab, string | null> = {
   reviews: null,
   ratings: 'calificaciones',
+  saved: 'guardadas',
 }
 
 /** Perfil de otra persona (plantilla hasta PROF-05). */
@@ -27,8 +31,11 @@ export const connectionsPath = (tab: ConnectionsTab, username?: string | null) =
 export const tabId = (tab: string) => `profile-tab-${tab}`
 export const panelId = (tab: string) => `profile-panel-${tab}`
 
-export function tabFromParam(value: string | null): ProfileTab {
-  return value === PROFILE_TAB_PARAM.ratings ? 'ratings' : 'reviews'
+/** Pestaña de `?tab=`. "Guardadas" solo vale en mi perfil (`own`); en el de otra persona, Reseñas. */
+export function tabFromParam(value: string | null, own: boolean): ProfileTab {
+  if (value === PROFILE_TAB_PARAM.ratings) return 'ratings'
+  if (own && value === PROFILE_TAB_PARAM.saved) return 'saved'
+  return 'reviews'
 }
 
 /**

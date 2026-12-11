@@ -1,5 +1,18 @@
 import { request } from '../../../shared/api/httpClient'
-import type { CommentPage, ConnectionKind, ConnectionsPage, FeedPage, FeedTab, LikeResult, PublicProfile, ReviewComment, SuggestionPage, UserSearchPage } from '../models/social.types'
+import type {
+  CommentPage,
+  ConnectionKind,
+  ConnectionsPage,
+  FeedPage,
+  FeedTab,
+  LikeResult,
+  PublicProfile,
+  ReviewComment,
+  SavedReviewsPage,
+  SaveResult,
+  SuggestionPage,
+  UserSearchPage,
+} from '../models/social.types'
 
 /**
  * Adaptador de las rutas sociales del backend (handlers_social.go). Todo con Bearer.
@@ -59,6 +72,20 @@ export const socialApi = {
   /** POST (dar) o DELETE (quitar) /reviews/{id}/like → 200 LikeResult. Idempotente. */
   setLiked(reviewId: string, like: boolean, accessToken: string): Promise<LikeResult> {
     return request<LikeResult>(`/reviews/${encodeURIComponent(reviewId)}/like`, { method: like ? 'POST' : 'DELETE', accessToken })
+  },
+
+  /** POST (guardar) o DELETE (quitar) /reviews/{id}/save → 200 SaveResult. Idempotente · 404 (REV-01). */
+  setSaved(reviewId: string, save: boolean, accessToken: string): Promise<SaveResult> {
+    return request<SaveResult>(`/reviews/${encodeURIComponent(reviewId)}/save`, { method: save ? 'POST' : 'DELETE', accessToken })
+  },
+
+  /** GET /users/me/saved-reviews?limit=&cursor= → 200 SavedReviewsPage (REV-01). */
+  getSavedReviews(params: { limit?: number; cursor?: string | null }, accessToken: string, signal?: AbortSignal): Promise<SavedReviewsPage> {
+    const query = new URLSearchParams()
+    if (params.limit !== undefined) query.set('limit', String(params.limit))
+    if (params.cursor) query.set('cursor', params.cursor)
+    const search = query.toString()
+    return request<SavedReviewsPage>(search ? `/users/me/saved-reviews?${search}` : '/users/me/saved-reviews', { accessToken, signal })
   },
 
   /**

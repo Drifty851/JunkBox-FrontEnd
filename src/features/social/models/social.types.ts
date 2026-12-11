@@ -61,6 +61,24 @@ export interface LikeResult {
   likes_count: number
 }
 
+/** POST/DELETE /reviews/{id}/save → 200 (REV-01). Sin contador: los guardados son privados. */
+export interface SaveResult {
+  review_id: string
+  saved: boolean
+}
+
+/** Reseña guardada: la misma `Review` con la fecha en que la guardé. */
+export interface SavedReview extends Review {
+  saved_at: string
+}
+
+/** GET /users/me/saved-reviews → 200, del guardado más reciente al más antiguo, con cursor. */
+export interface SavedReviewsPage {
+  limit: number
+  next_cursor: string | null
+  reviews: SavedReview[]
+}
+
 /** Seguidores o seguidos. */
 export type ConnectionKind = 'followers' | 'following'
 
