@@ -57,10 +57,18 @@ export interface TrackDetail extends TrackSummary {
   ratings: RatingSummary
 }
 
-/** Resumen de calificaciones (commit 6d77d4d). `average` es null mientras no haya votos. */
+/** Claves del reparto de votos: las 10 medias estrellas (RATE-01). */
+export type RatingKey = '0.5' | '1' | '1.5' | '2' | '2.5' | '3' | '3.5' | '4' | '4.5' | '5'
+
+/**
+ * Resumen de calificaciones (commit 6d77d4d). `average` es null mientras no haya votos.
+ * `distribution` (RATE-01) solo viene en el detalle de canción, álbum y artista: siempre las 10
+ * claves, con 0 si no hay votos. Los listados y `target.summary` no lo traen.
+ */
 export interface RatingSummary {
   count: number
   average: number | null
+  distribution?: Record<RatingKey, number>
 }
 
 /** domain.Artist: resultado de búsqueda `type=artist`. El detalle añade `ratings`. */

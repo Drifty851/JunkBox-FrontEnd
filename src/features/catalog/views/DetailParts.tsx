@@ -12,6 +12,7 @@ import { cn } from '../../../shared/utils/cn'
 import { formatCount, formatRating } from '../../../shared/utils/formatRating'
 import type { RatingSummary } from '../../music/models/catalog.types'
 import { SEARCH_PATH } from '../../search/models/search.types'
+import { ratingBands, type RatingBand } from '../models/ratingBands'
 
 /** Contenedor de las fichas (Figma · ScrollableContent: móvil 16/12, escritorio 80/32). */
 export function DetailLayout({ children }: { children: ReactNode }) {
@@ -245,9 +246,39 @@ export function SectionHeader({ title, aside }: { title: string; aside?: ReactNo
 }
 
 /**
- * RatingDistribution · "La comunidad opina" (Figma): promedio Heading/36, StarRating 76×12 y
- * "sobre 5 estrellas". Las barras por estrella se omiten: el backend no da el reparto (RATE-01,
- * decisión del propietario).
+ * Rating bars (Figma 14244:51461): por banda, número Caption/10 en text/primary, Bar track de 6 px
+ * (surface/default-3 = surface-input-disabled) con la proporción en surface/default-4 (fg) y el
+ * porcentaje Caption/10 en text/secondary-2, alineado a la derecha en 28 px. Las barras son
+ * decorativas; el lector de pantalla oye "5 estrellas: 72 %".
+ */
+function RatingBars({ bands }: { bands: RatingBand[] }) {
+  return (
+    <ul aria-label="Reparto de votos" className="flex min-w-0 flex-1 flex-col gap-1">
+      {bands.map(({ stars, percent }) => (
+        <li key={stars} className="flex w-full items-center gap-2 text-caption-2xs">
+          <span className="sr-only">
+            {stars === 1 ? '1 estrella' : `${stars} estrellas`}: {percent} %
+          </span>
+          <span aria-hidden="true" className="shrink-0 text-fg">
+            {stars}
+          </span>
+          <span aria-hidden="true" className="flex h-1.5 min-w-0 flex-1 overflow-hidden rounded bg-surface-input-disabled">
+            <span className="h-1.5 rounded bg-fg" style={{ width: `${percent}%` }} />
+          </span>
+          <span aria-hidden="true" className="w-7 shrink-0 text-right text-fg-placeholder">
+            {percent}%
+          </span>
+        </li>
+      ))}
+    </ul>
+  )
+}
+
+/**
+ * RatingDistribution · "La comunidad opina" (Figma 14244:51447): promedio Heading/36, StarRating
+ * 76×12 y "sobre 5 estrellas" a la izquierda y, a 24 px, las 5 barras por estrella (RATE-01,
+ * `ratings.distribution`, solo en el detalle). Las medias estrellas se agrupan hacia abajo
+ * (`ratingBands`). Sin votos no hay barras: se invita a calificar.
  */
 export function CommunityRating({
   ratings,
@@ -264,10 +295,13 @@ export function CommunityRating({
     <section aria-label="La comunidad opina" className="flex w-full flex-col gap-3">
       <SectionHeader title="La comunidad opina" aside={<p className="text-xs text-fg-placeholder">{valoraciones(ratings.count)}</p>} />
       {ratings.average !== null ? (
-        <div className="flex flex-col items-start gap-1 leading-[1.4]">
-          <p className="text-4xl font-bold text-fg">{formatRating(ratings.average)}</p>
-          <StarRating value={ratings.average} size="sm" />
-          <p className="text-[11px] text-fg-placeholder">sobre 5 estrellas</p>
+        <div className="flex w-full items-center gap-6">
+          <div className="flex shrink-0 flex-col items-start gap-1 leading-[1.4]">
+            <p className="text-4xl font-bold text-fg">{formatRating(ratings.average)}</p>
+            <StarRating value={ratings.average} size="sm" />
+            <p className="text-[11px] text-fg-placeholder">sobre 5 estrellas</p>
+          </div>
+          {ratings.distribution && <RatingBars bands={ratingBands(ratings.distribution, ratings.count)} />}
         </div>
       ) : (
         <p className="text-sm leading-[1.4] text-fg-muted">Nadie lo ha calificado todavía. ¡Sé el primero!</p>
