@@ -5,8 +5,15 @@ import type { Rating, Review, ReviewPage, ReviewTargetType } from '../models/rev
 
 const call = <T>(request: (token: string) => Promise<T>) => authService.withAccessToken(request)
 
-/** Página máxima del backend (GET /reviews: `limit` 1..50). */
-const MAX_PAGE = 50
+/** `review_id` del 409 de POST /reviews (la reseña que ya existe), si viene. */
+function conflictReviewId(error: ApiError): string | null {
+  const body = error.body
+  if (typeof body === 'object' && body !== null && 'review_id' in body) {
+    const value = (body as { review_id: unknown }).review_id
+    if (typeof value === 'string' && value !== '') return value
+  }
+  return null
+}
 
 /** Casos de uso de reseñas y calificaciones (backend commit 6d77d4d, implementacion.md §6). */
 export const reviewsService = {
@@ -30,16 +37,13 @@ export const reviewsService = {
     }
   },
 
-  /**
-   * Mi reseña del objetivo, o null. No hay GET /reviews/my (REV-02): se recorren las páginas
-   * de GET /reviews (50 por página) buscando el autor.
-   */
-  async findMyReview(type: ReviewTargetType, id: string, userId: string, signal?: AbortSignal): Promise<Review | null> {
-    for (let page = 1; ; page++) {
-      const result = await call((token) => reviewsApi.listReviews({ type, id, limit: MAX_PAGE, page }, token, signal))
-      const mine = result.reviews.find((review) => review.author.id === userId)
-      if (mine) return mine
-      if (page * MAX_PAGE >= result.total || result.reviews.length === 0) return null
+  /** Mi reseña del objetivo, o null si no tengo (GET /reviews/my → 404, REV-02). */
+  async findMyReview(type: ReviewTargetType, id: string, signal?: AbortSignal): Promise<Review | null> {
+    try {
+      return await call((token) => reviewsApi.getMyReview(type, id, token, signal))
+    } catch (error) {
+      if (error instanceof ApiError && error.status === 404) return null
+      throw error
     }
   },
 
@@ -54,17 +58,18 @@ export const reviewsService = {
 
   /**
    * Publica o actualiza mi reseña. Con `existingId` hace PUT; si no, POST y, si el backend
-   * responde 409 (ya había una), la busca y hace PUT.
+   * responde 409 (ya había una), hace PUT sobre el `review_id` que trae el 409 (REV-02) o, si no
+   * lo trae, sobre la que devuelva GET /reviews/my.
    */
-  async saveReview(type: ReviewTargetType, id: string, content: string, existingId: string | null, userId: string): Promise<Review> {
+  async saveReview(type: ReviewTargetType, id: string, content: string, existingId: string | null): Promise<Review> {
     if (existingId) return call((token) => reviewsApi.updateReview(existingId, { content }, token))
     try {
       return await call((token) => reviewsApi.createReview({ target_type: type, target_id: id, content }, token))
     } catch (error) {
       if (!(error instanceof ApiError && error.status === 409)) throw error
-      const mine = await reviewsService.findMyReview(type, id, userId)
-      if (!mine) throw error
-      return call((token) => reviewsApi.updateReview(mine.id, { content }, token))
+      const reviewId = conflictReviewId(error) ?? (await reviewsService.findMyReview(type, id))?.id
+      if (!reviewId) throw error
+      return call((token) => reviewsApi.updateReview(reviewId, { content }, token))
     }
   },
 

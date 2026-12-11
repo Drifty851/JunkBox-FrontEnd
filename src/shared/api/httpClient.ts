@@ -13,14 +13,19 @@ interface ErrorResponseBody {
   error: string
 }
 
-/** Error con respuesta del backend: conserva el código HTTP y el mensaje `error`. */
+/**
+ * Error con respuesta del backend: conserva el código HTTP, el mensaje `error` y el cuerpo
+ * completo (algunos errores traen campos extra, p. ej. `review_id` en el 409 de POST /reviews).
+ */
 export class ApiError extends Error {
   readonly status: number
+  readonly body: unknown
 
-  constructor(status: number, message: string) {
+  constructor(status: number, message: string, body: unknown = null) {
     super(message)
     this.name = 'ApiError'
     this.status = status
+    this.body = body
   }
 }
 
@@ -73,7 +78,7 @@ export async function request<TResponse>(path: string, options: RequestOptions =
 
   if (!response.ok) {
     const message = isErrorResponseBody(payload) ? payload.error : 'error interno'
-    throw new ApiError(response.status, message)
+    throw new ApiError(response.status, message, payload)
   }
 
   return payload as TResponse

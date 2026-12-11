@@ -45,12 +45,20 @@ export const reviewsApi = {
     return request<ReviewPage>(`/reviews?${query.toString()}`, { accessToken, signal })
   },
 
+  /**
+   * GET /reviews/my?target… → 200 Review (REV-02) · 404 si no he reseñado el objetivo o no
+   * existe (mismo código, distinto mensaje) · 400 tipo o id inválidos.
+   */
+  getMyReview(type: ReviewTargetType, id: string, accessToken: string, signal?: AbortSignal): Promise<Review> {
+    return request<Review>(`/reviews/my?${targetQuery(type, id)}`, { accessToken, signal })
+  },
+
   /** GET /reviews/{id} → 200 Review · 404 si no existe · 400 si el id no es un UUID. */
   getReview(id: string, accessToken: string, signal?: AbortSignal): Promise<Review> {
     return request<Review>(`/reviews/${encodeURIComponent(id)}`, { accessToken, signal })
   },
 
-  /** POST /reviews → 201 Review · 409 si el usuario ya reseñó ese objetivo. */
+  /** POST /reviews → 201 Review · 409 { error, review_id } si el usuario ya reseñó ese objetivo. */
   createReview(body: CreateReviewRequest, accessToken: string): Promise<Review> {
     return request<Review>('/reviews', { method: 'POST', body, accessToken })
   },

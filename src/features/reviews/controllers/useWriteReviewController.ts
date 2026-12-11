@@ -73,10 +73,11 @@ async function loadTarget(key: string, signal: AbortSignal): Promise<ReviewTarge
 
 /** Mi calificación y mi reseña del objetivo. `key` = JSON [tipo, id, userId]. */
 async function loadMine(key: string, signal: AbortSignal): Promise<MyContribution> {
-  const [type, id, userId] = JSON.parse(key) as [ReviewTargetType, string, string]
+  // El userId solo separa la caché por usuario; el backend sabe quién soy por el token.
+  const [type, id] = JSON.parse(key) as [ReviewTargetType, string, string]
   const [rating, review] = await Promise.all([
     reviewsService.getMyRating(type, id, signal),
-    reviewsService.findMyReview(type, id, userId, signal),
+    reviewsService.findMyReview(type, id, signal),
   ])
   return { rating, review }
 }
@@ -109,7 +110,7 @@ export type RemovalKind = 'rating' | 'review'
  * Controlador de Escribir Reseña (módulo Calificaciones y Reseñas).
  *  - El objetivo sale de la URL (`?tipo&id`), así se llega desde "Calificar / Reseñar" de una
  *    ficha o, sin objetivo, desde "Crear Reseña".
- *  - Precarga mi calificación (GET /ratings/my) y mi reseña (REV-02: buscándola en GET /reviews).
+ *  - Precarga mi calificación (GET /ratings/my) y mi reseña (GET /reviews/my, REV-02).
  *  - Publicar: POST /ratings (obligatorio) y, si hay texto, POST /reviews (o PUT si ya existe).
  *    Después vuelve a la ficha, que muestra el promedio nuevo.
  */
@@ -168,7 +169,7 @@ export function useWriteReviewController(): WriteReviewController {
         .then(() =>
           content === ''
             ? null
-            : reviewsService.saveReview(resolved.type, resolved.id, content, existing?.review?.id ?? null, user.id),
+            : reviewsService.saveReview(resolved.type, resolved.id, content, existing?.review?.id ?? null),
         )
         .then(() => navigate(resolved.href))
         .catch((error: unknown) => {
