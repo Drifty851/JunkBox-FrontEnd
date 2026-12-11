@@ -113,9 +113,22 @@ export interface AlbumDetail extends Album {
   tracks: TrackSummary[]
 }
 
-/** GET /music/artists/{id}. */
+/** Estado de la sincronización de la discografía con Spotify (CAT-01). */
+export interface DiscographySync {
+  status: 'idle' | 'syncing' | 'done' | 'failed'
+  synced_at: string | null
+}
+
+/**
+ * GET /music/artists/{id}. `releases_count` y `tracks_count` (ART-01) cuentan en la base los
+ * lanzamientos y canciones del artista, sin el tope de 50 de los listados; `discography` (CAT-01)
+ * dice si se está sincronizando. Opcionales para tolerar un backend anterior a esos cambios.
+ */
 export interface ArtistDetail extends Artist {
   ratings: RatingSummary
+  releases_count?: number
+  tracks_count?: number
+  discography?: DiscographySync
 }
 
 export type SearchType = 'track' | 'album' | 'artist'
