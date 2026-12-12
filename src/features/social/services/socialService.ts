@@ -1,3 +1,4 @@
+import { browserTimezone } from '../../../shared/utils/browserTimezone'
 import { authService } from '../../auth/services/authService'
 import { socialApi } from '../infrastructure/socialApi'
 import type {
@@ -10,6 +11,7 @@ import type {
   PublicProfile,
   ReviewComment,
   SavedReviewsPage,
+  UserReviewsPage,
   SaveResult,
   UserSearchPage,
   UserSuggestion,
@@ -28,18 +30,6 @@ const USER_QUERY_MAX = 100
 /** Comentarios por página (backend: 1..50). */
 const COMMENTS_PAGE_SIZE = 20
 
-/**
- * Zona horaria del navegador: "Para ti" agrupa las reseñas por día en esa zona. Si el navegador
- * no la da, el backend usa America/Mazatlan.
- */
-function browserTimezone(): string | undefined {
-  try {
-    return Intl.DateTimeFormat().resolvedOptions().timeZone || undefined
-  } catch {
-    return undefined
-  }
-}
-
 /** Casos de uso sociales (HOME-04, HOME-05). */
 export const socialService = {
   /** Una página del feed. Sin `cursor`, la primera. */
@@ -48,9 +38,12 @@ export const socialService = {
     return call((token) => socialApi.getFeed({ tab, timezone, limit: FEED_PAGE_SIZE, cursor }, token, signal))
   },
 
-  /** Usuarios sugeridos ("Conecta por lo que suena"). */
+  /**
+   * Usuarios sugeridos ("Conecta por lo que suena"). Con la zona del navegador, se renuevan a la
+   * medianoche local según la frecuencia elegida en Configuración (PREF-02).
+   */
   async getSuggestions(limit: number, signal?: AbortSignal): Promise<UserSuggestion[]> {
-    const page = await call((token) => socialApi.getSuggestions(limit, token, signal))
+    const page = await call((token) => socialApi.getSuggestions(limit, browserTimezone(), token, signal))
     return page.users
   },
 
@@ -87,6 +80,11 @@ export const socialService = {
   /** Una página de mis reseñas guardadas. Sin `cursor`, la primera. */
   getSavedReviewsPage(cursor: string | null, signal?: AbortSignal): Promise<SavedReviewsPage> {
     return call((token) => socialApi.getSavedReviews({ limit: FEED_PAGE_SIZE, cursor }, token, signal))
+  },
+
+  /** Una página de las reseñas de un usuario (PROF-01). Sin `cursor`, la primera. */
+  getUserReviewsPage(userId: string, cursor: string | null, signal?: AbortSignal): Promise<UserReviewsPage> {
+    return call((token) => socialApi.getUserReviews(userId, { limit: FEED_PAGE_SIZE, cursor }, token, signal))
   },
 
   /** Una página de comentarios principales de una reseña o de respuestas de un comentario. */

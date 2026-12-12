@@ -16,17 +16,26 @@ interface ErrorResponseBody {
 /**
  * Error con respuesta del backend: conserva el código HTTP, el mensaje `error` y el cuerpo
  * completo (algunos errores traen campos extra, p. ej. `review_id` en el 409 de POST /reviews).
+ * `retryAfterSeconds` es la cabecera `Retry-After` en segundos (429 y 503), o null si no viene.
  */
 export class ApiError extends Error {
   readonly status: number
   readonly body: unknown
+  readonly retryAfterSeconds: number | null
 
-  constructor(status: number, message: string, body: unknown = null) {
+  constructor(status: number, message: string, body: unknown = null, retryAfterSeconds: number | null = null) {
     super(message)
     this.name = 'ApiError'
     this.status = status
     this.body = body
+    this.retryAfterSeconds = retryAfterSeconds
   }
+}
+
+/** Lee `Retry-After` en segundos. El backend solo la envía como número; una fecha HTTP se ignora. */
+function parseRetryAfter(value: string | null): number | null {
+  if (value === null || !/^\d+$/.test(value.trim())) return null
+  return Number(value.trim())
 }
 
 /** Fallo de red: el backend no respondió (está apagado o el proxy no lo alcanza). */
@@ -40,6 +49,7 @@ export class NetworkError extends Error {
 interface RequestOptions {
   /** PATCH lo admite el CORS del backend desde USER-01 (commit 4aa2b18). */
   method?: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE'
+  /** Se envía como JSON, salvo un FormData (subida de archivos, USER-06), que va tal cual. */
   body?: unknown
   accessToken?: string | null
   signal?: AbortSignal
@@ -57,8 +67,10 @@ function isErrorResponseBody(value: unknown): value is ErrorResponseBody {
 /** Hace una petición JSON al backend y devuelve el cuerpo tipado, o lanza ApiError/NetworkError. */
 export async function request<TResponse>(path: string, options: RequestOptions = {}): Promise<TResponse> {
   const { method = 'GET', body, accessToken, signal } = options
+  const isForm = body instanceof FormData
   const headers: Record<string, string> = { Accept: 'application/json' }
-  if (body !== undefined) headers['Content-Type'] = 'application/json'
+  // Con FormData el navegador pone multipart/form-data con su boundary: no se escribe a mano.
+  if (body !== undefined && !isForm) headers['Content-Type'] = 'application/json'
   if (accessToken) headers.Authorization = `Bearer ${accessToken}`
 
   let response: Response
@@ -66,7 +78,7 @@ export async function request<TResponse>(path: string, options: RequestOptions =
     response = await fetch(`${API_BASE_URL}${path}`, {
       method,
       headers,
-      body: body === undefined ? undefined : JSON.stringify(body),
+      body: body === undefined ? undefined : isForm ? body : JSON.stringify(body),
       signal,
     })
   } catch (cause) {
@@ -78,7 +90,7 @@ export async function request<TResponse>(path: string, options: RequestOptions =
 
   if (!response.ok) {
     const message = isErrorResponseBody(payload) ? payload.error : 'error interno'
-    throw new ApiError(response.status, message, payload)
+    throw new ApiError(response.status, message, payload, parseRetryAfter(response.headers.get('Retry-After')))
   }
 
   return payload as TResponse

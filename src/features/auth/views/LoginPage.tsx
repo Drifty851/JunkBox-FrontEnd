@@ -18,7 +18,7 @@ import { AuthSwitchLink } from './AuthSwitchLink'
 
 
 export function LoginPage() {
-  const { values, fieldErrors, formError, submitting, handleChange, handleSubmit } = useLoginController()
+  const { values, fieldErrors, formError, submitting, locked, handleChange, handleSubmit } = useLoginController()
 
   return (
     <AuthLayout
@@ -77,7 +77,7 @@ export function LoginPage() {
 
         {formError && <FormAlert message={formError} />}
 
-        <PrimaryButton label="Iniciar sesión" loadingLabel="Iniciando sesión…" loading={submitting} />
+        <PrimaryButton label="Iniciar sesión" loadingLabel="Iniciando sesión…" loading={submitting} disabled={locked} />
       </form>
     </AuthLayout>
   )

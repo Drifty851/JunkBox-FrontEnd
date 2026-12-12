@@ -15,7 +15,7 @@ import type { ReviewComment } from '../../social/models/social.types'
 import type { ReviewCommentsController } from '../controllers/useReviewComments'
 import { COMMENT_MAX_LENGTH, splitMention } from '../models/reviewDetail'
 
-const authorName = (comment: ReviewComment) => comment.author.display_name?.trim() || comment.author.username
+const authorName = (comment: ReviewComment) => comment.author?.display_name?.trim() || comment.author?.username || 'Usuario eliminado'
 const LINK_BUTTON =
   'cursor-pointer rounded hover:text-fg hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-fg disabled:cursor-progress'
 
@@ -148,23 +148,33 @@ interface ItemProps {
 function CommentItem({ comment, user, onReply, onDelete, onEdit, children }: ItemProps) {
   const [editing, setEditing] = useState(false)
   const name = authorName(comment)
-  const mine = user !== null && user.id === comment.author.id && !comment.deleted
+  const author = comment.author
+  const mine = user !== null && author !== null && user.id === author.id && !comment.deleted
   const edited = !comment.deleted && new Date(comment.updated_at).getTime() - new Date(comment.created_at).getTime() > 1000
 
   return (
     <li className="flex w-full flex-col gap-4">
       <article aria-label={`Comentario de ${name}`} className="flex w-full items-start gap-2">
-        <Link to={userProfilePath(comment.author.username)} tabIndex={-1} aria-hidden="true" className="shrink-0">
-          <Avatar src={comment.author.avatar_url} fallbackSrc={defaultAvatarUrl(comment.author.username)} alt="" className="size-7" />
-        </Link>
+        {author ? (
+          <Link to={userProfilePath(author.username)} tabIndex={-1} aria-hidden="true" className="shrink-0">
+            <Avatar src={author.avatar_url} fallbackSrc={defaultAvatarUrl(author.username)} alt="" className="size-7" />
+          </Link>
+        ) : (
+          // Autor que eliminó su cuenta (USER-05): sin enlace, con el avatar vacío.
+          <Avatar src={null} fallbackSrc={null} alt="" className="size-7 shrink-0" />
+        )}
         <div className="flex min-w-0 flex-1 flex-col gap-1 leading-[1.4]">
           <p className="flex min-w-0 items-baseline gap-2 whitespace-nowrap">
-            <Link
-              to={userProfilePath(comment.author.username)}
-              className="truncate rounded text-xs font-semibold text-fg hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-fg"
-            >
-              {comment.deleted ? 'Comentario eliminado' : name}
-            </Link>
+            {author ? (
+              <Link
+                to={userProfilePath(author.username)}
+                className="truncate rounded text-xs font-semibold text-fg hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-fg"
+              >
+                {comment.deleted ? 'Comentario eliminado' : name}
+              </Link>
+            ) : (
+              <span className="truncate text-xs font-semibold text-fg">Comentario eliminado</span>
+            )}
             <span className="text-[11px] text-fg-placeholder">
               {formatRelativeTime(comment.created_at)}
               {edited && ' · editado'}
@@ -278,7 +288,7 @@ function Thread({
             user={user}
             label="Enviar respuesta"
             placeholder="Escribe tu respuesta…"
-            context={`Respondiendo a @${replyTo.author.username}`}
+            context={replyTo.author ? `Respondiendo a @${replyTo.author.username}` : 'Respondiendo'}
             autoFocus
             onCancel={() => setReplyTo(null)}
             onSubmit={async (content) => {

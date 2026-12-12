@@ -144,7 +144,7 @@ export function useReviewComments(reviewId: string, initialCount: number): Revie
       }
     },
     reply: async (root, target, content) => {
-      const text = target.id === root.id ? content : `${mentionFor(target.author.username)}${content}`
+      const text = target.id === root.id || target.author === null ? content : `${mentionFor(target.author.username)}${content}`
       try {
         const created = await socialService.createComment(reviewId, text, target.id)
         const current = changes.replies[root.id] ?? CLOSED

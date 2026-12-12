@@ -9,6 +9,16 @@ import type { UpdateProfileRequest } from '../models/settings'
  * cambió hace menos de 30 días (el mensaje incluye la fecha en RFC 3339).
  */
 export const profileApi = {
+  /**
+   * POST /users/me/avatar (multipart/form-data: `file` y, opcionales y juntos, `x`, `y`, `size`)
+   * → 200 UserProfile con el `avatar_url` nuevo (USER-06). Errores: 400 formato, dimensiones o
+   * recorte · 401 · 413 más de 5 MB · 429 con Retry-After (5 seguidas, 10 por hora) · 503 si el
+   * servidor no tiene PUBLIC_BASE_URL.
+   */
+  uploadAvatar(form: FormData, accessToken: string): Promise<UserProfile> {
+    return request<UserProfile>('/users/me/avatar', { method: 'POST', body: form, accessToken })
+  },
+
   /** PATCH /users/me → 200 UserProfile con los cambios aplicados. */
   update(changes: UpdateProfileRequest, accessToken: string): Promise<UserProfile> {
     return request<UserProfile>('/users/me', { method: 'PATCH', body: changes, accessToken })

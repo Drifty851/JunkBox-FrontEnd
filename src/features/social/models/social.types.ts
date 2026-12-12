@@ -79,6 +79,19 @@ export interface SavedReviewsPage {
   reviews: SavedReview[]
 }
 
+/**
+ * GET /users/{id}/reviews → 200 (PROF-01): reseñas de un usuario, de la más reciente a la más
+ * antigua (por fecha de publicación), con cursor. `total` cuenta todas, con el filtro aplicado.
+ */
+export interface UserReviewsPage {
+  user_id: string
+  target_type: string | null
+  limit: number
+  total: number
+  next_cursor: string | null
+  reviews: Review[]
+}
+
 /** Seguidores o seguidos. */
 export type ConnectionKind = 'followers' | 'following'
 
@@ -112,13 +125,14 @@ export interface UserSearchPage {
 /**
  * Comentario de una reseña (GET /reviews/{id}/comments, GET /comments/{id}/replies). Hilos de un
  * nivel: las respuestas tienen `parent_id` del comentario principal. Al borrar, el backend lo
- * conserva con `deleted: true` y `content: null` para no perder sus respuestas.
+ * conserva con `deleted: true` y `content: null` para no perder sus respuestas. Si su autor eliminó
+ * la cuenta (USER-05), un comentario principal eliminado llega con `author: null`.
  */
 export interface ReviewComment {
   id: string
   review_id: string
   parent_id: string | null
-  author: ReviewAuthor
+  author: ReviewAuthor | null
   content: string | null
   deleted: boolean
   replies_count: number

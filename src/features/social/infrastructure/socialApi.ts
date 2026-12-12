@@ -9,6 +9,7 @@ import type {
   PublicProfile,
   ReviewComment,
   SavedReviewsPage,
+  UserReviewsPage,
   SaveResult,
   SuggestionPage,
   UserSearchPage,
@@ -32,9 +33,11 @@ export const socialApi = {
     return request<FeedPage>(`/feed?${query.toString()}`, { accessToken, signal })
   },
 
-  /** GET /users/suggestions?limit= → 200 SuggestionPage (`limit` 1..50). */
-  getSuggestions(limit: number, accessToken: string, signal?: AbortSignal): Promise<SuggestionPage> {
-    return request<SuggestionPage>(`/users/suggestions?limit=${limit}`, { accessToken, signal })
+  /** GET /users/suggestions?limit=&tz= → 200 SuggestionPage (`limit` 1..50; `tz` IANA, PREF-02). */
+  getSuggestions(limit: number, timezone: string | undefined, accessToken: string, signal?: AbortSignal): Promise<SuggestionPage> {
+    const query = new URLSearchParams({ limit: String(limit) })
+    if (timezone) query.set('tz', timezone)
+    return request<SuggestionPage>(`/users/suggestions?${query.toString()}`, { accessToken, signal })
   },
 
   /** GET /users/{id} (UUID o username) → 200 PublicProfile · 404 si no existe. */
@@ -86,6 +89,19 @@ export const socialApi = {
     if (params.cursor) query.set('cursor', params.cursor)
     const search = query.toString()
     return request<SavedReviewsPage>(search ? `/users/me/saved-reviews?${search}` : '/users/me/saved-reviews', { accessToken, signal })
+  },
+
+  /**
+   * GET /users/{id}/reviews?limit=&cursor= → 200 UserReviewsPage (PROF-01). `{id}` es UUID o
+   * username. 400 limit o cursor inválido · 401 · 404 si el usuario no existe.
+   */
+  getUserReviews(userId: string, params: { limit?: number; cursor?: string | null }, accessToken: string, signal?: AbortSignal): Promise<UserReviewsPage> {
+    const query = new URLSearchParams()
+    if (params.limit !== undefined) query.set('limit', String(params.limit))
+    if (params.cursor) query.set('cursor', params.cursor)
+    const search = query.toString()
+    const path = `/users/${encodeURIComponent(userId)}/reviews`
+    return request<UserReviewsPage>(search ? `${path}?${search}` : path, { accessToken, signal })
   },
 
   /**

@@ -5,7 +5,9 @@ import { MaskIcon } from '../../../shared/ui/MaskIcon'
 import { StarRating } from '../../../shared/ui/StarRating'
 import { cn } from '../../../shared/utils/cn'
 import { formatRating } from '../../../shared/utils/formatRating'
+import { useUserReviews } from '../controllers/useUserReviews'
 import { panelId, tabId, type RatingSummaryStats } from '../models/profile'
+import { ProfileReviewList } from './ProfileReviewList'
 
 /** Pestaña: con `to` es un enlace (pestañas por ruta, como Seguidores / Seguidos). */
 export interface TabItem<T extends string> {
@@ -117,16 +119,35 @@ function SidePanel({ children, label }: { children: ReactNode; label: string }) 
   )
 }
 
+/** Reseñas publicadas de un usuario (PROF-01), de la más reciente a la más antigua. */
+function PublishedReviews({ userId, own }: { userId: string; own: boolean }) {
+  const list = useUserReviews(userId)
+  return (
+    <ProfileReviewList
+      list={list}
+      loadingLabel={own ? 'Cargando tus reseñas…' : 'Cargando sus reseñas…'}
+      emptyMessage={own ? 'Todavía no publicas reseñas. Califica una canción, un álbum o un artista y cuéntanos qué te pareció.' : 'Todavía no publica reseñas.'}
+    />
+  )
+}
+
 /**
- * "Mis Reseñas" (Figma · Perfil Público, PublishedReviews + ProfileListening). Sin endpoint para
- * listar mis reseñas (PROF-01) ni "Suena mucho por aquí" (PROF-04): plantillas vacías.
+ * "Mis Reseñas" (Figma · Perfil Público, PublishedReviews + ProfileListening). Las reseñas vienen de
+ * GET /users/{id}/reviews (PROF-01); "Suena mucho por aquí" sigue en plantilla (PROF-04).
+ * `userId` es null mientras carga el perfil.
  */
-export function ReviewsTab({ memberSince, own = true }: { memberSince: string | null; own?: boolean }) {
+export function ReviewsTab({ userId, memberSince, own = true }: { userId: string | null; memberSince: string | null; own?: boolean }) {
   return (
     <>
       <section aria-labelledby="profile-reviews-title" className="flex w-full min-w-0 flex-col gap-3 md:flex-1 md:gap-4">
         <ListHeader id="profile-reviews-title" title="Reseñas publicadas" />
-        <PendingList>{own ? 'Aquí aparecerán las reseñas que publiques.' : 'Aquí aparecerán sus reseñas publicadas.'}</PendingList>
+        <div className="flex w-full min-w-0 flex-col gap-6">
+          {userId ? (
+            <PublishedReviews key={userId} userId={userId} own={own} />
+          ) : (
+            <div aria-hidden="true" className="h-56 w-full rounded-lg bg-surface-input-disabled motion-safe:animate-pulse" />
+          )}
+        </div>
       </section>
       <SidePanel label="Suena mucho por aquí">
         <h2 className="text-xl leading-[1.4] font-semibold text-fg">Suena mucho por aquí</h2>

@@ -404,6 +404,14 @@ Se apoya en el commit `51ec315` del backend, que añadió los endpoints de §3.3
 
 El caso de éxito de la verificación no se probó aquí: necesita un usuario sin verificar, y eso solo se consigue registrando una cuenta.
 
+### 3.11 Límite de intentos al iniciar sesión (AUTH-07, 2026-12-12)
+
+El backend (commit `1b601ab`) responde `429 { "error": "demasiados intentos; inténtalo de nuevo en N minutos" }` con `Retry-After` (segundos) tras 5 fallos de la misma cuenta desde la misma IP, 50 de la cuenta o 20 desde la IP, en una ventana de 15 minutos. Durante el bloqueo ni la contraseña correcta pasa.
+
+- `ApiError` (`shared/api/httpClient.ts`) guarda `retryAfterSeconds` (la cabecera en segundos, o `null`). Es un campo opcional: el resto del código no cambia.
+- `useLoginController` muestra el mensaje del backend en el `FormAlert` y bloquea el envío hasta que pasa el plazo (sin `Retry-After`, 1 minuto). Al terminar, el aviso desaparece y el botón vuelve a habilitarse. `LoginPage` pasa `disabled={locked}` al `PrimaryButton` (estado Disabled de Figma).
+- **Despliegue:** el backend necesita `TRUSTED_PROXIES` para ver la IP real del usuario. Con Vercel y Render delante, sin ese valor todos cuentan como la misma IP y 20 fallos entre todos bloquean el inicio de sesión del sitio.
+
 ---
 
 ## 4. Módulo 2: Inicio
@@ -1286,6 +1294,26 @@ features/settings/
 | 1024 px: orden de las tarjetas | "Información pública" arriba, después "Tu cuenta de música" y "Frecuencia" |
 | Consola | Sin errores |
 
+### 10.8 Eliminar cuenta, foto desde el dispositivo y frecuencia con efecto (2026-12-12)
+
+Backend: commits `e63188f` (PREF-02), `201e146` (USER-05) y `e0c3914` (USER-06).
+
+**USER-05 · Eliminar cuenta.** `ACCOUNT_DELETION_AVAILABLE = true`. `DELETE /users/me { password }` → `204`; después se borra la sesión local y se vuelve a la landing. El `403` (contraseña incorrecta) y el `429` (5 intentos por hora, compartidos con el cambio de contraseña) se muestran dentro de la ventana, sin cerrar la sesión. Un comentario principal eliminado puede llegar con `author: null`: `ReviewComment.author` es `ReviewAuthor | null` y `CommentThread` lo muestra sin enlace ni avatar, como "Comentario eliminado".
+
+**USER-06 · Foto desde el dispositivo** (editor de recorte propio, decisión del propietario 2026-12-12; Figma solo dibuja "Cambiar foto"):
+
+| Pieza | Responsabilidad |
+|---|---|
+| `models/avatarCrop.ts` | Validación del archivo (JPEG, PNG o WebP; 5 MB) y cálculo del recorte: recuadro de 240 px, zoom de 1 a 4, la imagen siempre cubre el recuadro; recorte en píxeles de la imagen original. |
+| `controllers/useAvatarCrop.ts` | Carga el archivo en una URL local, arrastre con puntero (ratón o dedo), flechas para mover y + / - para el zoom. |
+| `views/AvatarCropper.tsx` | Recuadro con máscara circular, control de zoom, "Usar esta foto" y "Elegir otra". Se monta con `key` por archivo. |
+| `useProfilePhoto` / `ProfilePhoto` | "Elegir imagen del dispositivo" abre el selector; debajo sigue la opción de pegar un enlace. |
+| `profileService.uploadAvatar` | `POST /users/me/avatar` con `FormData` (`file`, y `x`, `y`, `size`). `request` envía un `FormData` sin `Content-Type`, para que el navegador ponga el boundary. |
+
+Seguridad (revisada en el backend, solo lectura): identifica el formato por los bytes, nunca guarda el archivo original (decodifica, recorta y vuelve a codificar a JPEG o PNG, sin metadatos), no acepta SVG, sirve con `Content-Type` fijo y `X-Content-Type-Options: nosniff`, limita a 5 MB, 10,000 px por lado y 40 MP, y 10 subidas por hora. El filtro del frontend solo sirve para avisar antes de subir. Requiere `PUBLIC_BASE_URL` en el servidor (sin ella, `503`); se recomienda la dirección de Vercel para que las fotos sigan funcionando al cambiar de alojamiento del backend.
+
+**PREF-02 · Frecuencia con efecto.** `GET /home` y `GET /users/suggestions` envían `tz` con la zona del navegador (`shared/utils/browserTimezone.ts`, antes dentro de `socialService`), para que las recomendaciones se renueven a la medianoche local. No se muestra `next_refresh_at` (no está en Figma).
+
 ---
 
 ## 11. Módulo 9: Spotify y Reproductor
@@ -1643,6 +1671,14 @@ El backend añadió perfiles y seguidores (commit `b2968e8`, HOME-04): `GET /use
 | Inicio tras mover la paginación a `useCursorList` | Pendiente de probar por el propietario |
 | Perfil propio y de otros, Seguir y contador, listas, "No encontrado", 390/1440, Claro/Oscuro | Pendiente de probar por el propietario |
 
+### 12.9 Reseñas publicadas (PROF-01, 2026-12-12)
+
+Backend: commit `75ce9b3`. `GET /users/{id}/reviews?limit=&cursor=` → `{ user_id, target_type, limit, total, next_cursor, reviews: [Review] }`, de la más reciente a la más antigua.
+
+- "Mis Reseñas" y la pestaña "Reseñas" de otros perfiles usan `useUserReviews(userId)` (`useCursorList`) con el UUID del perfil abierto.
+- La lista de reseñas de Guardadas pasa a `ProfileReviewList`, que comparten las dos pestañas: misma `SocialReviewCard`, scroll infinito y estados de carga, error, vacío y "Reintentar".
+- Lista única, sin sub-pestañas por tipo (decisión del propietario: como Figma). "Suena mucho por aquí" sigue en plantilla (PROF-04), igual que las calificaciones (PROF-02, PROF-03).
+
 ## 13. Verificación
 
 Antes de cerrar cualquier módulo:
@@ -1727,3 +1763,4 @@ Además: probar las rutas del módulo con el backend en marcha (`pnpm dev`), rev
 | 2026-12-07 | Configuración: "Cambiar contraseña" con la actual y la nueva (USER-02) y "Cambiar correo" con enlace de confirmación, más la página `/confirmar-correo` (USER-01). El `401` de contraseña incorrecta se convierte en `WrongPasswordError` para no renovar la sesión. Verificado contra el servidor (1440 claro y 390 oscuro): campos vacíos, repetición distinta, nueva igual a la actual, actual incorrecta (un solo `POST`, sin renovar sesión), cambio correcto (tokens nuevos, la sesión sigue al recargar y se entra con la nueva), correo igual al actual, ocupado (`409`), contraseña incorrecta, enlace enviado, `/confirmar-correo` con token inválido y sin token. Sin errores en la consola. El caso `200` de `/confirmar-correo` necesita un enlace real del correo. |
 | 2026-12-09 | Spotify (SPOT-01): la vinculación pasa al backend (`GET/DELETE /spotify/link`, `GET /spotify/token`, `user.spotify`). Se quitan el PKCE del navegador, `spotifyTokenVault`, `SpotifyCallbackPage`, la ruta `/spotify/callback` y `VITE_SPOTIFY_CLIENT_ID`. Configuración muestra el resultado de la vuelta (`?spotify=`, `?reason=`) en la nota de la tarjeta; cerrar sesión ya no desvincula (§11.1). |
 | 2026-12-10 | Solicitudes resueltas en el backend (commits `6e49b7c` a `2b31b2a`):<br>- **REV-02:** `reviewsService.findMyReview` usa `GET /reviews/my`; tras un `409`, `saveReview` edita con el `review_id` del cuerpo. `ApiError` guarda ahora el cuerpo del error (`body`).<br>- **RATE-01:** `CommunityRating` vuelve a mostrar las 5 barras de Figma (14244:51461) con `ratings.distribution`; `catalog/models/ratingBands.ts` agrupa las medias estrellas hacia abajo (0.5 cuenta en la de 1).<br>- **ART-01:** la ficha del artista toma `releases_count` y `tracks_count` del detalle.<br>- **CAT-01:** `useDiscographySync` consulta el detalle cada 6 s mientras `discography.status` sea `syncing` (como máximo 20 veces) y recarga la discografía al terminar.<br>- **REV-01:** bookmark de Figma en la ReviewCard (`save`, `useSave`; guardada, en `accent`) y pestaña "Guardadas" en mi perfil (`?tab=guardadas`; no está en Figma; desplazable en móvil).<br>- **LANDING-01:** cerrada; la lista fija es definitiva.<br>- **Configuración:** se quita "Perfil público" y se añade Ayuda (`?seccion=ayuda`) con preguntas frecuentes, legales y Acerca de Junkbox. |
+| 2026-12-12 | Solicitudes resueltas en el backend (commits `1b601ab` a `75ce9b3`): AUTH-07 (§3.11), USER-05, USER-06 con editor de recorte propio y PREF-02 (§10.8), y PROF-01 (§12.9). `ApiError` lleva `retryAfterSeconds` y `request` admite `FormData`. El grafo de graphify deja de subirse al repositorio (`graphify-out/` en `.gitignore`). |

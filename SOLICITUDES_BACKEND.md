@@ -6,7 +6,7 @@ Registro, por módulo del frontend, de los cambios, aclaraciones o capacidades q
 
 > **El backend es de solo lectura para el frontend.** Ningún cambio de esta lista lo hace el equipo de frontend. Cada solicitud se entrega a quien desarrolla el backend para que la apruebe e implemente (CLAUDE.md §2 y §11).
 
-**Última revisión:** 2026-12-10 (backend hasta el commit `2b31b2a`, "docs: Cerrar solicitud LANDING-01."). El backend registra sus respuestas a estas solicitudes en `Backend/junkbox-backend/docs/solicitudes.md`.
+**Última revisión:** 2026-12-12 (backend hasta el commit `75ce9b3`, "feat: Atender solicitud PROF-01: Implementar endpoint para listar las reseñas de un usuario."). El backend registra sus respuestas a estas solicitudes en `Backend/junkbox-backend/docs/solicitudes.md`.
 
 **Fuentes consultadas (solo lectura):**
 - `Backend/junkbox-backend/internal/adapters/primary/http/router.go`: rutas y CORS.
@@ -167,48 +167,12 @@ SEARCH-01 a SEARCH-04 se resolvieron en el backend (2026-11-17). Desde el 2026-1
 
 **Endpoints que usa:** `GET /auth/me`, `POST /auth/password/change` (cambio de contraseña con la sesión iniciada, desde 2026-12-07), `POST /auth/password/forgot` (enlace "¿Olvidaste tu contraseña?"), `POST /users/me/email` y `POST /users/me/email/confirm` (cambio de correo, desde 2026-12-07), `POST /auth/logout`, `GET`/`PATCH /users/me/preferences` (frecuencia, desde 2026-12-06), `PATCH /users/me` (nombre, usuario y foto por enlace, desde 2026-12-07).
 
-### USER-06 · Subir la foto de perfil desde el dispositivo
-- **Estado:** Pendiente · **Responsable:** Backend · **Bloqueante:** no (hay alternativa).
-- **Qué pasa:** `PATCH /users/me` solo acepta `avatar_url` como enlace http(s). Un usuario normal no tiene su foto publicada en internet, así que no puede poner la suya: lo esperado es elegir una imagen de la galería o de la computadora.
-- **Qué se pide:** `POST /api/v1/users/me/avatar` con Bearer y `multipart/form-data`, campo `file`.
-  - Formatos: JPEG, PNG y WebP (comprobar el tipo real por el contenido, no solo por la extensión o el `Content-Type`).
-  - Tamaño máximo: 5 MB (o el que el backend prefiera; el frontend lo replicará).
-  - Recomendado: recortar al centro en cuadrado y redimensionar (por ejemplo, 512×512) para no servir originales pesados; el avatar se muestra en círculos de 28 a 64 px.
-  - Guardar el archivo donde el backend decida (volumen o almacenamiento de objetos) y servirlo por HTTP(S) con una URL pública y estable que funcione también detrás de Envoy (Kubernetes) y en `localhost:8080`.
-  - Al subir una foto nueva, la anterior puede borrarse.
-- **Respuesta:** `200 UserProfile` con `avatar_url` apuntando a la imagen subida (el mismo cuerpo que `PATCH /users/me`).
-- **Errores:**
-  - `400` sin archivo o formato no admitido ("formato de imagen no admitido; usa JPEG, PNG o WebP").
-  - `413` archivo demasiado grande ("la imagen no puede superar 5 MB").
-  - `401` sin sesión.
-  - Opcional: `429` si se suben demasiadas en poco tiempo, con `Retry-After`.
-- **Quitar la foto:** no hace falta nada nuevo; `PATCH /users/me { "avatar_url": null }` ya vuelve al robot.
-- **Alternativa en el frontend (implementada, 2026-12-07):** "Cambiar foto" pide pegar el enlace de una imagen, con vista previa; solo se guarda si la imagen carga.
-- **Impacto en el frontend:** cuando exista, "Cambiar foto" abrirá el selector de archivos (`<input type="file" accept="image/jpeg,image/png,image/webp">`) con la misma vista previa; el campo del enlace puede quedarse como opción secundaria o retirarse (decisión del propietario).
-
 ### USER-04 · Cuentas antiguas con username inválido
 - **Estado:** Pendiente · **Responsable:** Backend · **Bloqueante:** no.
 - **Qué pasa:** la cuenta `6e9d1b31-d768-403a-a24c-1d9174580868` (nombre visible "Drifty851") tiene como username "Omar Del Angel Villa", con espacios y mayúsculas, que la regla actual (`^[a-z0-9_.]{3,50}$`) no admite. Se creó el 2026-11-06, probablemente antes de esa validación. `GET /users/Omar%20Del%20Angel%20Villa` responde `400 "id debe ser un UUID o un username"`, así que su perfil no se puede abrir desde las tarjetas (`/usuario/:username`), que enlazan por username. Comprobado el 2026-11-19.
 - **Qué se pide:** revisar si hay más cuentas con username fuera de la regla y corregirlas (por ejemplo, pasarlas a minúsculas y cambiar los espacios por `_`, avisando a la persona), o que `GET /users/{id}` también acepte esos usernames antiguos.
 - **Alternativa en el frontend (implementada):** el perfil propio y las listas propias se piden por id, así que la persona sí ve sus datos. Para los demás, el perfil de esa cuenta muestra "No encontramos a @usuario".
 - **Impacto en el frontend:** ninguno si se corrige el dato.
-
-### USER-05 · Eliminar la cuenta
-- **Estado:** Pendiente · **Responsable:** Backend · **Bloqueante:** no.
-- **Qué pasa:** la Política de Privacidad promete el derecho de Cancelación (borrar los datos del usuario), pero no hay forma de eliminar una cuenta. Configuración · Privacidad ya tiene el bloque "Eliminar cuenta", que pide la contraseña actual para confirmar (decisión del propietario, 2026-12-02).
-- **Qué se pide:** `DELETE /api/v1/users/me` con Bearer y cuerpo `{ "password": "…" }` → `204` sin cuerpo.
-  - Verificar la contraseña antes de borrar.
-  - Borrar al usuario y **todo lo suyo** (decisión del propietario): reseñas, calificaciones, comentarios, Me gusta y seguimientos en los dos sentidos. Las respuestas de otros a sus comentarios se tratan como ya hace el borrado de comentarios.
-  - Recalcular los promedios y contadores afectados (calificaciones, Me gusta, comentarios, seguidores).
-  - Revocar todos sus refresh tokens y dejar libres el correo y el username.
-- **Errores:**
-  - `400` si falta `password`.
-  - `403` "contraseña incorrecta". No `401`: el frontend trata el 401 como sesión expirada y la cerraría.
-  - `401` sin sesión.
-- **Alternativa en el frontend (implementada):** la sección y la ventana de confirmación están completas, pero `ACCOUNT_DELETION_AVAILABLE = false` (`FrontEnd/src/features/settings/models/settings.ts`): al confirmar se avisa "Pendiente del backend" y no se borra nada.
-- **Impacto en el frontend:** cuando exista, poner `ACCOUNT_DELETION_AVAILABLE = true`. La llamada ya está en `auth/infrastructure/authApi.ts` (`deleteAccount`); al terminar se cierra la sesión y se vuelve a la landing.
-
----
 
 ## 6. Módulo: Spotify y Reproductor
 
@@ -284,17 +248,6 @@ Sin solicitudes abiertas. LANDING-01 se cerró el 2026-12-10 por innecesaria: la
 Decisión del propietario (2026-11-15): **mi perfil** (`/perfil`) sin bio. Después, el mismo día: páginas de **seguidores y seguidos** (`/perfil/seguidores`, `/perfil/seguidos`) y el **perfil de otra persona** (`/usuario/:username` y sus listas), como plantillas.
 
 **2026-11-19:** FOL-01, FOL-02 y PROF-05 se resolvieron con HOME-04 (`GET /users/{id}`, `POST/DELETE /users/{id}/follow`, `GET /users/{id}/followers|following`). El frontend los conecta en el módulo de Perfil. Siguen abiertas las listas de reseñas y calificaciones por usuario y parte de las estadísticas.
-
-### PROF-01 · Listar mis reseñas
-- **Estado:** Pendiente · **Responsable:** Backend · **Bloqueante:** no.
-- **Qué pasa:** la pestaña "Mis Reseñas" muestra las reseñas del usuario con su `ReviewCard`. `GET /reviews` solo filtra por objetivo (`target_type`/`target_id`), no por autor.
-- **Qué se pide:**
-  - Endpoint: `GET /api/v1/users/{id}/reviews?limit=&cursor=` (Bearer; `{id}` UUID o username, como `GET /users/{id}`), de la más reciente a la más antigua.
-  - Response: `200 { user_id, limit, next_cursor, reviews: [Review] }`, con el mismo `Review` del feed (`target.summary` y campos sociales), para reutilizar `ReviewCard` y el scroll infinito.
-  - Errores: `400` si `limit` o `cursor` no son válidos · `401` · `404` si el usuario no existe.
-- **Actualización 2026-11-19:** `GET /users/{id}` ya trae `reviews_count`.
-- **Alternativa en el frontend (implementada):** la pestaña muestra un estado vacío con "Pendiente del backend".
-- **Impacto en el frontend:** el título "N reseñas publicadas" y la lista se llenan cuando exista; se reutiliza `ReviewCard`.
 
 ### PROF-02 · Listar mis calificaciones (historial)
 - **Estado:** Pendiente · **Responsable:** Backend · **Bloqueante:** no.
@@ -383,3 +336,4 @@ Decisión del propietario (2026-11-15): **mi perfil** (`/perfil`) sin bio. Despu
 | 2026-12-07 | **Resueltas y retiradas: USER-01** (el frontend cambia el correo con "Cambiar correo" y la nueva página `/confirmar-correo`) **y USER-02** ("Cambiar contraseña" con la actual y la nueva; guarda el par de tokens nuevo). El `401` de contraseña incorrecta de los dos endpoints se distingue del de sesión caducada por su mensaje. |
 | 2026-12-09 | Revisión del backend (commits `8388b6b` y `035ab5f`; respuestas en `Backend/junkbox-backend/docs/solicitudes.md`). **Resueltas y retiradas: SPOT-01** (el frontend ya vincula con `GET/DELETE /spotify/link`, pide el token con `GET /spotify/token` y lee `user.spotify`; se quitó el PKCE del navegador, `FrontEnd/implementacion.md` §11.1) y **CAT-01** (`POST /music/artists/{id}/sync` y `discography: { status, synced_at }` en el detalle del artista; la sincronización es automática al abrir el artista, y el frontend aún no vuelve a pedir los álbumes cuando `status` pasa de `syncing` a `done`). Las dos traen migraciones nuevas (`20261209000020_spotify_links.sql`, `20261210000021_catalog_sync.sql`). |
 | 2026-12-10 | Revisión del backend (commits `6e49b7c` a `2b31b2a`). **Resueltas y retiradas:**<br>- **RATE-01:** "La comunidad opina" muestra las 5 barras con `ratings.distribution`, con las medias estrellas agrupadas hacia abajo.<br>- **REV-02:** mi reseña se pide con `GET /reviews/my`; tras un `409`, se edita con `review_id`.<br>- **ART-01:** sin ubicación ni oyentes; los totales de la ficha salen de `releases_count` y `tracks_count`.<br>- **REV-01, Guardar:** bookmark en la ReviewCard con `POST/DELETE /reviews/{id}/save` y pestaña "Guardadas" en mi perfil con `GET /users/me/saved-reviews`.<br>**Cerrada:** LANDING-01 (la lista fija es definitiva).<br>**CAT-01 completada:** con `discography.status: "syncing"`, la ficha del artista consulta el detalle cada 6 s y recarga la discografía al terminar.<br>Trae la migración `20261210000022_review_saves.sql`. Las solicitudes que el backend no tiene registradas se enviaron aparte (documento fuera del repositorio). |
+| 2026-12-12 | Revisión del backend (commits `1b601ab` a `75ce9b3`). **Resueltas y retiradas:**<br>- **USER-05:** "Eliminar cuenta" activado (`ACCOUNT_DELETION_AVAILABLE = true`); el `403` y el `429` se muestran en la ventana y los comentarios eliminados aceptan `author: null`.<br>- **USER-06:** "Elegir imagen del dispositivo" con editor de recorte propio (arrastrar y zoom) que envía `x`, `y` y `size`; se conserva la opción del enlace.<br>- **PROF-01:** "Mis Reseñas" y la pestaña Reseñas de otros perfiles listan con `GET /users/{id}/reviews` y scroll infinito.<br>También se atendieron AUTH-07 (Iniciar sesión muestra el `429` y deshabilita el botón hasta `Retry-After`) y PREF-02 (`tz` del navegador en `GET /home` y `GET /users/suggestions`), que estaban en `Solicitudes_Pendientes_Backend.md`. **Pendiente del despliegue:** `PUBLIC_BASE_URL` y `TRUSTED_PROXIES` en Render. |

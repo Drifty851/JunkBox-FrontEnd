@@ -160,7 +160,7 @@ export function ProfilePage() {
         ) : tab === 'ratings' ? (
           <RatingsTab name={name} summary={summary} own={isOwn} />
         ) : (
-          <ReviewsTab memberSince={isOwn ? (user ? memberSince(user.created_at) : null) : other ? memberSince(other.created_at) : null} own={isOwn} />
+          <ReviewsTab userId={isOwn ? (user?.id ?? null) : (other?.id ?? null)} memberSince={isOwn ? (user ? memberSince(user.created_at) : null) : other ? memberSince(other.created_at) : null} own={isOwn} />
         )}
       </div>
     </div>

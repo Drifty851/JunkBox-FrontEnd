@@ -137,8 +137,8 @@ export function validateAvatarUrl(value: string): string | undefined {
 }
 
 /**
- * Eliminar la cuenta (decisión del propietario, 2026-12-02): la interfaz está completa, pero el
- * backend aún no tiene DELETE /users/me (USER-05). Mientras sea false no se llama al servidor y al
- * confirmar se avisa que está pendiente. Cuando exista el endpoint, basta con ponerlo en true.
+ * Eliminar la cuenta (decisión del propietario, 2026-12-02). El backend tiene DELETE /users/me
+ * desde el 2026-12-12 (USER-05). Con false no se llama al servidor y al confirmar se avisa que
+ * está pendiente.
  */
-export const ACCOUNT_DELETION_AVAILABLE = false
+export const ACCOUNT_DELETION_AVAILABLE = true
