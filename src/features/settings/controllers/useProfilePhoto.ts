@@ -4,6 +4,7 @@ import { useAuth } from '../../auth/controllers/authContext'
 import { toUserMessage } from '../../auth/services/errorMessages'
 import { validateAvatarFile, type AvatarCrop } from '../models/avatarCrop'
 import { validateAvatarUrl } from '../models/settings'
+import { AvatarImageError } from '../services/avatarResize'
 import { profileService } from '../services/profileService'
 
 /** Carga de la vista previa del enlace pegado (`url` es el enlace al que corresponde). */
@@ -57,7 +58,7 @@ export function useProfilePhoto() {
         void logout()
         return
       }
-      setSave({ status: 'error', message: toUserMessage(failure) })
+      setSave({ status: 'error', message: failure instanceof AvatarImageError ? failure.message : toUserMessage(failure) })
     }
   }
 

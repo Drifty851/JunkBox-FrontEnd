@@ -6,8 +6,9 @@ import type { NowPlaying, PlayerNotice } from './player'
  *  - `sdk`: Web Playback SDK, la música suena en la pestaña (escritorio).
  *  - `connect`: Spotify Connect, la música suena en la app de Spotify del teléfono o la tablet y
  *    Junkbox la controla con la Web API.
+ *  - `preview`: vista previa de 30 s de Deezer en un `<audio>` (PLAY-01), sin Spotify.
  */
-export type PlaybackMode = 'sdk' | 'connect'
+export type PlaybackMode = 'sdk' | 'connect' | 'preview'
 
 /** Dispositivo de Spotify en el que suena la música. */
 export interface PlaybackTarget {
@@ -35,6 +36,11 @@ export interface EngineCallbacks {
   /** Cambio de estado avisado por el propio motor (el SDK; Connect solo se lee con `readState`). */
   onState: (snapshot: EngineSnapshot) => void
   onError: (kind: EngineErrorKind) => void
+  /**
+   * El SDK perdió la sesión de Spotify (`authentication_error`, o no se pudo pedir el token): el
+   * reproductor pide un token nuevo, crea otro motor y reintenta (2026-12-12).
+   */
+  onSessionLost: (error: unknown) => void
 }
 
 export interface PlaybackEngine {

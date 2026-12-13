@@ -23,7 +23,8 @@ const STAT_LABELS: { key: keyof ProfileStats; label: string; tab?: ProfileTab; c
 
 const OWN_TABS: TabItem<ProfileTab>[] = [
   { id: 'reviews', label: 'Mis Reseñas' },
-  { id: 'ratings', label: 'Historial de Calificaciones' },
+  // En móvil, "Calificaciones" para que quepan las tres pestañas (decisión del propietario, 2026-12-12).
+  { id: 'ratings', label: 'Historial de Calificaciones', shortLabel: 'Calificaciones' },
   // REV-01 (2026-12-10): no está en Figma; solo en mi perfil.
   { id: 'saved', label: 'Guardadas' },
 ]

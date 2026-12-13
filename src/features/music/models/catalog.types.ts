@@ -28,6 +28,11 @@ export interface TrackSummary {
   duration_ms: number | null
   has_embedding: boolean
   pending_embedding: boolean
+  /**
+   * Vista previa de 30 s (PLAY-01): enlace estable del backend que redirige al MP3 de Deezer, o null
+   * si la canción no tiene. Opcional mientras el backend desplegado no lo envíe.
+   */
+  preview_url?: string | null
   /** En búsqueda, discografía, pistas de un álbum y /home (SEARCH-03); no en `target.summary`. */
   ratings?: RatingSummary
 }

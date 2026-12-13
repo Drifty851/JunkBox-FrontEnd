@@ -47,10 +47,42 @@ export interface CropView {
  * Comprueba tipo y tamaño antes de subir. Un archivo sin tipo (algunos sistemas no lo informan)
  * se deja pasar: el backend revisa el contenido real y responde 400 si no es una imagen válida.
  */
+/**
+ * Fotos de cámara (2026-12-12): en Android y iPhone suelen pasar de 5 MB o de 40 MP. Se aceptan
+ * hasta 40 MB y, antes de subirlas, se reducen en el navegador a 2048 px de lado mayor
+ * (`planAvatarShrink`). Más de 40 MB se rechaza para no agotar la memoria del teléfono.
+ */
+export const AVATAR_PICK_MAX_BYTES = 40 * 1024 * 1024
+/** Lado mayor de la imagen que se sube cuando hay que reducirla. */
+export const AVATAR_MAX_SIDE = 2048
+
 export function validateAvatarFile(file: File): string | undefined {
+  if (/heic|heif/i.test(file.type) || /\.(heic|heif)$/i.test(file.name)) {
+    return 'Formato HEIC no admitido. Elige una foto JPEG o, en la cámara del teléfono, usa el formato "Más compatible".'
+  }
   if (file.type !== '' && !AVATAR_TYPES.includes(file.type)) return 'Formato de imagen no admitido; usa JPEG, PNG o WebP.'
-  if (file.size > AVATAR_MAX_BYTES) return 'La imagen no puede superar 5 MB.'
+  if (file.size > AVATAR_PICK_MAX_BYTES) return 'La imagen no puede superar 40 MB.'
   return undefined
+}
+
+/**
+ * Factor con el que se reduce la imagen antes de subirla, o null si se sube tal cual: hasta
+ * 2048 px de lado mayor. Una imagen ya pequeña pero de más de 5 MB (PNG pesado) se vuelve a
+ * codificar como JPEG con factor 1.
+ */
+export function avatarShrinkFactor(image: ImageSize, bytes: number): number | null {
+  const factor = Math.min(1, AVATAR_MAX_SIDE / Math.max(image.width, image.height))
+  return factor < 1 || bytes > AVATAR_MAX_BYTES ? factor : null
+}
+
+/** Lleva el recorte a la imagen reducida (`size` de la imagen nueva), dentro de sus bordes. */
+export function scaleCrop(crop: AvatarCrop, factor: number, image: ImageSize): AvatarCrop {
+  const size = Math.max(1, Math.min(image.width, image.height, Math.round(crop.size * factor)))
+  return {
+    size,
+    x: Math.max(0, Math.min(image.width - size, Math.round(crop.x * factor))),
+    y: Math.max(0, Math.min(image.height - size, Math.round(crop.y * factor))),
+  }
 }
 
 /** Escala (px de pantalla por px de imagen) con la que la imagen cubre el círculo. */

@@ -8,7 +8,8 @@ import { spotifyAuthService } from '../services/spotifyAuthService'
 
 /** Aviso de la tarjeta de Spotify en Configuración. */
 export interface SpotifyLinkNotice {
-  kind: 'success' | 'error'
+  /** `no-access`: la cuenta no está en la lista de usuarios de las apps de Spotify (en naranja). */
+  kind: 'success' | 'error' | 'no-access'
   message: string
 }
 
@@ -33,7 +34,8 @@ export function useSpotifyLink() {
   useEffect(() => {
     const result = parseSpotifyLinkResult(spotifyParam, reasonParam)
     if (!result) return
-    queueMicrotask(() => setNotice({ kind: result.status === 'linked' ? 'success' : 'error', message: spotifyLinkMessage(result) }))
+    const kind = result.status === 'linked' ? 'success' : result.reason === 'not_allowed' ? 'no-access' : 'error'
+    queueMicrotask(() => setNotice({ kind, message: spotifyLinkMessage(result) }))
     setParams(
       (current) => {
         const next = new URLSearchParams(current)

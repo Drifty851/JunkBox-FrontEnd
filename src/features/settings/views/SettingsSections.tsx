@@ -131,7 +131,11 @@ export function SpotifySection({ link }: SpotifySectionProps) {
         <SpotifyButton label={starting ? 'Abriendo Spotify…' : 'Vincular Cuenta de Spotify'} onClick={() => void link.link()} disabled={starting} />
       )}
       {notice && (
-        <p id="spotify-note" role={notice.kind === 'error' ? 'alert' : 'status'} className="text-xs leading-[1.4] text-fg-muted">
+        <p
+          id="spotify-note"
+          role={notice.kind === 'success' ? 'status' : 'alert'}
+          className={cn('text-xs leading-[1.4]', notice.kind === 'no-access' ? 'font-medium text-accent' : 'text-fg-muted')}
+        >
           {notice.message}
         </p>
       )}

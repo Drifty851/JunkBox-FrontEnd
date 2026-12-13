@@ -25,7 +25,12 @@ export interface NowPlaying {
  * teléfono (Connect) o error de Spotify.
  */
 export interface PlayerNotice {
-  kind: 'unlinked' | 'not-premium' | 'no-device' | 'error'
+  /** `no-access`: la cuenta de Spotify no está en la lista de usuarios de las apps (modo desarrollo). */
+  /**
+   * `session`: Spotify cortó la sesión y el reintento también falló. `no-drm`: escritorio sin Widevine
+   * y sin la app de Spotify abierta.
+   */
+  kind: 'unlinked' | 'not-premium' | 'no-access' | 'no-device' | 'no-drm' | 'session' | 'no-preview' | 'preview-busy' | 'error'
   message: string
   /** `no-device`: canción pedida, para abrirla en la app de Spotify y reintentarla al volver. */
   spotifyId?: string
@@ -64,6 +69,8 @@ export interface PlayerState {
   deviceName: string | null
   /** Se puede cambiar el volumen (iOS no lo permite con Connect). */
   supportsVolume: boolean
+  /** Vista previa de 30 s (PLAY-01): por qué no suena completa (sin vincular, sin Premium, sin acceso). */
+  previewMessage: string | null
 }
 
 export const INITIAL_PLAYER_STATE: PlayerState = {
@@ -81,6 +88,7 @@ export const INITIAL_PLAYER_STATE: PlayerState = {
   mode: null,
   deviceName: null,
   supportsVolume: true,
+  previewMessage: null,
 }
 
 /** "m:ss" para los tiempos del MiniPlayer (Figma: "0:58", "3:24"). */

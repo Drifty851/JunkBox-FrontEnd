@@ -26,13 +26,21 @@ export const spotifyLinkMessage = (result: SpotifyLinkResult): string =>
 /** Resultado de la vuelta desde Spotify, leído de la URL de Configuración. */
 export type SpotifyLinkResult = { status: 'linked' } | { status: 'error'; reason: SpotifyLinkErrorReason }
 
+/**
+ * Las dos apps de Spotify del proyecto están en modo desarrollo: solo entran las cuentas que el
+ * equipo agrega a su lista de usuarios (decisión del propietario, 2026-12-12: se avisa en naranja al
+ * vincular y al querer reproducir).
+ */
+export const SPOTIFY_NO_ACCESS_MESSAGE =
+  'Tu cuenta de Spotify aún no tiene acceso. Pide al equipo de Junkbox que agregue tu correo de Spotify a las dos API.'
+
 /** Mensajes de cada resultado (los sugeridos en docs/solicitudes.md del backend, SPOT-01). */
 export const SPOTIFY_LINK_MESSAGES: Record<'linked' | SpotifyLinkErrorReason, string> = {
   linked: 'Tu cuenta de Spotify quedó vinculada.',
   denied: 'No se vinculó tu cuenta.',
   expired: 'El enlace venció; inténtalo de nuevo.',
   already_linked: 'Esa cuenta de Spotify ya está vinculada a otro usuario.',
-  not_allowed: 'Tu cuenta de Spotify aún no tiene acceso.',
+  not_allowed: SPOTIFY_NO_ACCESS_MESSAGE,
   failed: 'No se pudo vincular; inténtalo más tarde.',
 }
 

@@ -15,6 +15,8 @@ import { RatingRecord } from './RatingRecord'
 export interface TabItem<T extends string> {
   id: T
   label: string
+  /** Texto en móvil (< md) cuando `label` no cabe; en escritorio se usa `label`. */
+  shortLabel?: string
   to?: string
 }
 
@@ -54,7 +56,7 @@ export function ProfileTabList<T extends string>({
       role="tablist"
       aria-label={label}
       onKeyDown={onKeyDown}
-      className={cn('flex w-full items-start gap-6 border-b border-line', scrollable && 'overflow-x-auto [scrollbar-width:none]')}
+      className={cn('flex w-full items-start gap-6 border-b border-line', scrollable && 'overflow-x-auto no-scrollbar')}
     >
       {tabs.map((tab) => {
         const selected = tab.id === active
@@ -72,13 +74,21 @@ export function ProfileTabList<T extends string>({
             selected ? 'border-b-2 border-action font-semibold text-link' : 'border-b-2 border-transparent text-fg-placeholder',
           ),
         }
+        const text = tab.shortLabel ? (
+          <>
+            <span className="md:hidden">{tab.shortLabel}</span>
+            <span className="hidden md:inline">{tab.label}</span>
+          </>
+        ) : (
+          tab.label
+        )
         return tab.to ? (
           <Link key={tab.id} {...props} to={tab.to} replace>
-            {tab.label}
+            {text}
           </Link>
         ) : (
           <button key={tab.id} {...props} type="button" onClick={() => onSelect(tab.id)}>
-            {tab.label}
+            {text}
           </button>
         )
       })}

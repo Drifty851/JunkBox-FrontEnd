@@ -105,6 +105,10 @@ export function PlayerSheet() {
         {state.mode === 'connect' && state.deviceName && (
           <p className="text-xs leading-[1.4] text-fg-placeholder">Sonando en Spotify · {state.deviceName}</p>
         )}
+        {/* Vista previa de 30 s (PLAY-01): el motivo, en naranja. */}
+        {state.mode === 'preview' && state.previewMessage && (
+          <p className="max-w-72 text-center text-xs leading-[1.4] text-accent">{state.previewMessage}</p>
+        )}
       </div>
     </div>
   )

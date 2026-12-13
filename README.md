@@ -170,7 +170,7 @@ Pasos:
 2. No hacen falta variables de entorno: `VITE_API_BASE_URL` es `/api/v1` por defecto.
 3. Publica. La dirección queda como `https://<proyecto>.vercel.app`.
 4. Spotify se vincula en el backend (SPOT-01): en su app de Spotify aparte, la Redirect URI es `https://<proyecto>.vercel.app/api/v1/spotify/callback` (Vercel la reenvía al backend), la misma que `SPOTIFY_LINK_REDIRECT_URI` del backend. En modo desarrollo, Spotify solo deja vincular a los usuarios agregados en **User Management**.
-5. Si el backend cambia de dirección (por ejemplo al pasar a Heroku), cambia el destino de la primera regla de `vercel.json` y vuelve a publicar.
+5. Si el backend cambia de dirección, cambia el destino de la primera regla de `vercel.json` y vuelve a publicar. (Por ejemplo, al pasar a Heroku.)
 
 El backend en Render se duerme tras unos minutos sin uso en el plan gratis: la primera petición puede tardar hasta un minuto. Antes de una presentación, abre la app un poco antes.
 

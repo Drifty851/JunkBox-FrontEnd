@@ -8,7 +8,7 @@ import { RECOMMENDATIONS_PATH, type HomeItem } from '../models/home.types'
 
 /** Escritorio muestra 2×2 (Figma · RecommendationsSidebar); móvil, todas en el carrusel. */
 const LIST_CLASSES =
-  '-mx-4 flex gap-3 overflow-x-auto px-4 [scrollbar-width:none] md:mx-0 md:grid md:grid-cols-[repeat(2,164px)] md:gap-x-4 md:gap-y-6 md:overflow-visible md:px-0'
+  '-mx-4 flex gap-3 overflow-x-auto px-4 no-scrollbar md:mx-0 md:grid md:grid-cols-[repeat(2,164px)] md:gap-x-4 md:gap-y-6 md:overflow-visible md:px-0'
 const ITEM_CLASSES = 'shrink-0 md:nth-[n+5]:hidden'
 
 /**

@@ -19,6 +19,8 @@ interface NavbarProps {
   account: AccountSummary | null
   /** Ruta de Configuración (menú del avatar); `null` mientras no exista el módulo. */
   settingsTo: string | null
+  /** Mi perfil: el nombre y el @usuario del menú del avatar llevan a él. */
+  profileTo: string
   onLogout: () => Promise<void>
 }
 
@@ -30,7 +32,7 @@ interface NavbarProps {
  * Figma solo define 1440 px: entre 768 y 1280 px se reducen márgenes y el buscador se encoge.
  * A la derecha del avatar va el botón de tema (ThemeToggle; no está en Figma, aprobado 2026-11-13).
  */
-export function Navbar({ links, createReviewTo, search, account, settingsTo, onLogout }: NavbarProps) {
+export function Navbar({ links, createReviewTo, search, account, settingsTo, profileTo, onLogout }: NavbarProps) {
   return (
     <header className="sticky top-0 z-10 flex h-[52px] shrink-0 items-center gap-3 border-b border-line bg-surface-nav px-4 md:h-20 md:gap-6 md:px-8 xl:gap-10 xl:px-16">
       {/* Estando en Inicio, el logo lo reinicia (2026-11-19). */}
@@ -73,7 +75,7 @@ export function Navbar({ links, createReviewTo, search, account, settingsTo, onL
         )}
       </NavTarget>
 
-      <AccountMenu account={account} settingsTo={settingsTo} onLogout={onLogout} />
+      <AccountMenu account={account} settingsTo={settingsTo} profileTo={profileTo} onLogout={onLogout} />
       <ThemeToggle className="-ml-3 md:-ml-2" />
     </header>
   )

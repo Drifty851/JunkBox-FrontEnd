@@ -7,6 +7,7 @@ import { BottomBar } from '../../shared/layout/BottomBar'
 import { Navbar } from '../../shared/layout/Navbar'
 import { defaultAvatarUrl } from '../../shared/utils/defaultAvatar'
 import { BOTTOM_BAR_ITEMS, CREATE_REVIEW_ITEM, NAVBAR_LINKS, SETTINGS_PATH } from './navigation'
+import { PROFILE_PATH } from '../../features/profile/models/profile'
 
 /**
  * Estructura común de las pantallas con sesión (Figma: Navbar arriba y, en móvil,
@@ -34,6 +35,7 @@ export function AppLayout() {
             : null
         }
         settingsTo={SETTINGS_PATH}
+        profileTo={PROFILE_PATH}
         onLogout={async () => {
           // La vinculación con Spotify sigue en el backend; solo se olvida el token en memoria.
           spotifyAuthService.forget()

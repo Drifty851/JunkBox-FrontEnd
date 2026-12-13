@@ -16,6 +16,8 @@ interface AccountMenuProps {
   account: AccountSummary | null
   /** Ruta de Configuración; `null` mientras no exista el módulo (se muestra deshabilitada). */
   settingsTo: string | null
+  /** Mi perfil: el encabezado del menú (nombre y @usuario) lleva a él. */
+  profileTo: string
   onLogout: () => Promise<void>
 }
 
@@ -27,9 +29,10 @@ const ITEM_CLASS =
  * propietario (2026-11-04 y 2026-11-06), con los tokens existentes.
  *  - Al pasar el ratón o al enfocar con teclado: tarjeta con el nombre visible en negritas y
  *    @username en un tono más claro. Sin nombre visible, el username en ambos.
- *  - Al pulsar: el mismo encabezado, "Configuración" y "Cerrar sesión".
+ *  - Al pulsar: el mismo encabezado, "Configuración" y "Cerrar sesión". El encabezado (nombre y
+ *    @usuario) es un enlace a mi perfil (pedido del propietario, 2026-12-12).
  */
-export function AccountMenu({ account, settingsTo, onLogout }: AccountMenuProps) {
+export function AccountMenu({ account, settingsTo, profileTo, onLogout }: AccountMenuProps) {
   const [open, setOpen] = useState(false)
   const [hovered, setHovered] = useState(false)
   const [focused, setFocused] = useState(false)
@@ -128,19 +131,26 @@ export function AccountMenu({ account, settingsTo, onLogout }: AccountMenuProps)
           className="absolute top-full right-0 z-20 mt-2 w-max min-w-48 max-w-64 rounded-lg border border-line bg-surface py-1 shadow-lg"
         >
           {account && (
-            <div className="border-b border-line px-4 pt-2 pb-3">
+            <Link
+              to={profileTo}
+              role="menuitem"
+              autoFocus
+              aria-label={`Ir a mi perfil, ${account.displayName?.trim() || account.username}, @${account.username}`}
+              onClick={() => setOpen(false)}
+              className="block border-b border-line px-4 pt-2 pb-3 hover:bg-surface-input-disabled focus-visible:bg-surface-input-disabled focus-visible:outline-none"
+            >
               <AccountIdentity account={account} />
-            </div>
+            </Link>
           )}
           {settingsTo !== null ? (
-            <Link to={settingsTo} role="menuitem" autoFocus onClick={() => setOpen(false)} className={ITEM_CLASS}>
+            <Link to={settingsTo} role="menuitem" autoFocus={!account} onClick={() => setOpen(false)} className={ITEM_CLASS}>
               Configuración
             </Link>
           ) : (
             <button
               type="button"
               role="menuitem"
-              autoFocus
+              autoFocus={!account}
               aria-disabled="true"
               className={cn(ITEM_CLASS, 'cursor-default text-fg-placeholder')}
             >

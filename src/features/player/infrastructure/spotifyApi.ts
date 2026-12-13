@@ -4,6 +4,8 @@ const API = 'https://api.spotify.com/v1'
 
 /** Motivo de Spotify cuando la cuenta no es Premium (403 de las órdenes de reproducción). */
 export const PREMIUM_REQUIRED = 'PREMIUM_REQUIRED'
+/** Motivo propio: el backend dice que la cuenta no está vinculada (404 de GET /spotify/token). */
+export const NOT_LINKED = 'NOT_LINKED'
 
 /**
  * Error de una llamada a Spotify, con el estado HTTP y, en las órdenes de reproducción, el motivo
@@ -18,6 +20,11 @@ export class SpotifyError extends Error {
     this.name = 'SpotifyError'
     this.status = status
     this.reason = reason
+  }
+
+  /** La cuenta no está vinculada en el backend (no es un fallo de sesión de Spotify). */
+  get notLinked(): boolean {
+    return this.reason === NOT_LINKED
   }
 
   /** La cuenta no es Premium. */

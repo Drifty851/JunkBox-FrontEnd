@@ -17,8 +17,9 @@ function SuggestedUser({ user }: { user: UserSuggestion }) {
 
 /**
  * "Conecta por lo que suena" (Figma · Community suggestion 14244:50676, solo escritorio): fondo
- * surface/default-3, radio 8, padding 20, separación 16, título Title/18/SemiBold y una fila
- * SuggestedUser con el motivo de la sugerencia (HOME-05). Seguir funciona (2026-11-19): al seguir,
+ * surface/default-3, radio 8, padding 20, separación 16, título Title/18/SemiBold y filas
+ * SuggestedUser con el motivo de la sugerencia (HOME-05). Figma muestra una; se piden 3
+ * (decisión del propietario, 2026-12-12). Seguir funciona (2026-11-19): al seguir,
  * la fila queda en "Siguiendo" y el backend deja de sugerirla en la siguiente carga. Mientras
  * carga, si falla o si no hay sugerencias, el panel no se muestra: es secundario y no debe empujar
  * el contenido.

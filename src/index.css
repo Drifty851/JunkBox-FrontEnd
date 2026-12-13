@@ -123,6 +123,27 @@
   }
 }
 
+/*
+ * iOS (Safari y cualquier navegador de iPhone o iPad) acerca la página al enfocar un campo con
+ * letra menor de 16 px. Figma usa 14 px: solo en iOS los campos suben a 16 px (2026-12-12).
+ * Fuera de capas y con !important para ganar a las utilidades text-sm de los campos.
+ */
+@supports (-webkit-touch-callout: none) {
+  input:not([type='checkbox'], [type='radio'], [type='range'], [type='file']),
+  textarea,
+  select {
+    font-size: 16px !important;
+  }
+}
+
+/* Oculta la barra de desplazamiento en carruseles y pestañas; Safari < 18.2 ignora scrollbar-width. */
+@utility no-scrollbar {
+  scrollbar-width: none;
+  &::-webkit-scrollbar {
+    display: none;
+  }
+}
+
 @keyframes jb-progress {
   from {
     transform: translateX(-100%);

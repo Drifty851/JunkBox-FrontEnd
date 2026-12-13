@@ -1,6 +1,6 @@
 import { ApiError } from '../../../shared/api/httpClient'
 import { authService } from '../../auth/services/authService'
-import { SpotifyError } from '../infrastructure/spotifyApi'
+import { NOT_LINKED, SpotifyError } from '../infrastructure/spotifyApi'
 import { spotifyLinkApi } from '../infrastructure/spotifyLinkApi'
 
 const call = <T>(request: (token: string) => Promise<T>) => authService.withAccessToken(request)
@@ -40,7 +40,7 @@ export const spotifyAuthService = {
         } catch (error) {
           if (error instanceof ApiError && error.status === 404) {
             memory = null
-            throw new SpotifyError(401, 'Spotify no está vinculado.')
+            throw new SpotifyError(401, 'Spotify no está vinculado.', NOT_LINKED)
           }
           if (error instanceof ApiError && (error.status === 429 || error.status === 503)) {
             throw new SpotifyError(error.status, 'Spotify no responde en este momento. Inténtalo en unos segundos.')
@@ -57,6 +57,14 @@ export const spotifyAuthService = {
   /** Desvincula la cuenta en el backend y olvida el token en memoria. */
   async unlink(): Promise<void> {
     await call((token) => spotifyLinkApi.unlink(token))
+    memory = null
+  },
+
+  /**
+   * Olvida el token en memoria para pedir uno nuevo al backend (Spotify lo rechazó o el SDK perdió la
+   * sesión, por ejemplo al cerrar la app de escritorio).
+   */
+  invalidate(): void {
     memory = null
   },
 

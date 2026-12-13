@@ -1,18 +1,29 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { useAuth } from '../../auth/controllers/authContext'
+import { authService } from '../../auth/services/authService'
+import { catalogService } from '../../music/services/catalogService'
 import { createConnectEngine } from '../infrastructure/connectEngine'
+import { createPreviewEngine, PreviewBusyError, PreviewUnavailableError } from '../infrastructure/previewEngine'
 import { createSdkEngine } from '../infrastructure/sdkEngine'
 import { spotifyApi, SpotifyError } from '../infrastructure/spotifyApi'
 import { EngineUnsupportedError, NoDeviceError, type EngineSnapshot, type PlaybackEngine, type PlaybackMode, type PlaybackTarget } from '../models/playback'
 import { INITIAL_PLAYER_STATE, type PlayerNotice, type PlayerState } from '../models/player'
+import { SPOTIFY_NO_ACCESS_MESSAGE } from '../models/spotify'
 import { detectPlaybackMode } from '../services/playbackMode'
 import { spotifyAuthService } from '../services/spotifyAuthService'
 import { PlayerContext, type PlayerContextValue } from './playerContext'
 
 const NOTICES: Record<PlayerNotice['kind'], string> = {
-  unlinked: 'Vincula tu cuenta de Spotify Premium en Configuración para reproducir.',
+  unlinked:
+    'Vincula tu cuenta de Spotify Premium en Configuración para reproducir. Si te dice que no tienes acceso, pide al equipo de Junkbox que agregue tu correo de Spotify a las dos API.',
+  'no-access': SPOTIFY_NO_ACCESS_MESSAGE,
   'not-premium': 'Para reproducir en Junkbox necesitas Spotify Premium.',
   'no-device': new NoDeviceError().message,
+  'no-drm':
+    'Para escuchar aquí activa el contenido protegido (DRM) del navegador, o abre la app de Spotify en este equipo y vuelve a reproducir.',
+  session: 'Se perdió la conexión con Spotify. Toca reproducir de nuevo.',
+  'no-preview': 'Esta canción no tiene vista previa. Vincula tu cuenta de Spotify Premium en Configuración para escucharla completa.',
+  'preview-busy': new PreviewBusyError().message,
   error: 'Spotify no pudo reproducir la canción. Inténtalo de nuevo.',
 }
 
@@ -26,12 +37,45 @@ const CONNECT_SETTLE_MS = 700
  */
 const COMMAND_GRACE_MS = 900
 
+/** Modo desarrollo de Spotify: 403 "User not registered in the Developer Dashboard". */
+const isNotRegistered = (error: unknown): boolean =>
+  error instanceof SpotifyError && error.status === 403 && /not registered|developer dashboard/i.test(error.message)
+
+/**
+ * Spotify rechazó el token o el SDK perdió la sesión (por ejemplo, al cerrar la app de escritorio).
+ * No es "sin vincular": eso solo lo dice el backend (`notLinked`).
+ */
+const isSessionError = (error: unknown): boolean => error instanceof SpotifyError && error.status === 401 && !error.notLinked
+
+/** Por qué suena la vista previa en lugar de la canción completa (PLAY-01). */
+type PreviewReason = 'unlinked' | 'not-premium' | 'no-access'
+const PREVIEW_MESSAGES: Record<PreviewReason, string> = {
+  unlinked: 'Vista previa de 30 s. Requieres vincular tu cuenta para escuchar la canción completa.',
+  'not-premium': 'Vista previa de 30 s. Para escuchar la canción completa necesitas Spotify Premium.',
+  'no-access': 'Vista previa de 30 s. Tu cuenta de Spotify aún no tiene acceso: pide al equipo de Junkbox que agregue tu correo de Spotify a las dos API.',
+}
+
+/** Error de Spotify que se resuelve con la vista previa, o null si es otro tipo de fallo. */
+function previewReasonFor(error: unknown): PreviewReason | null {
+  if (error instanceof SpotifyError && error.notLinked) return 'unlinked'
+  if (error instanceof SpotifyError && error.premiumRequired) return 'not-premium'
+  if (isNotRegistered(error)) return 'no-access'
+  return null
+}
+
 /** Aviso que corresponde a un error de Spotify o del motor. */
-function noticeFor(error: unknown, spotifyId: string | null): PlayerNotice {
+function noticeFor(error: unknown, spotifyId: string | null, desktopWithoutDrm: boolean): PlayerNotice {
+  // Escritorio sin Widevine y sin la app de Spotify abierta: se explica cómo escuchar aquí.
+  if (error instanceof PreviewUnavailableError) return notice('no-preview')
+  if (error instanceof PreviewBusyError) return notice('preview-busy')
+  if (error instanceof NoDeviceError && desktopWithoutDrm) return notice('no-drm')
   if (error instanceof NoDeviceError) return { ...notice('no-device'), spotifyId: spotifyId ?? undefined }
   if (error instanceof SpotifyError && error.premiumRequired) return notice('not-premium')
-  // 401: el backend no tiene la cuenta vinculada (o el usuario quitó el acceso desde Spotify).
-  if (error instanceof SpotifyError && error.status === 401) return notice('unlinked')
+  if (isNotRegistered(error)) return notice('no-access')
+  // El backend dice que la cuenta no está vinculada (o el usuario quitó el acceso desde Spotify).
+  if (error instanceof SpotifyError && error.notLinked) return notice('unlinked')
+  // Sesión de Spotify perdida y el reintento también falló.
+  if (isSessionError(error)) return notice('session')
   // Los mensajes de la Web API vienen en inglés ("Restriction violated"): se usa el aviso general.
   if (error instanceof SpotifyError) return notice('error')
   return notice('error', error instanceof Error ? error.message : undefined)
@@ -46,7 +90,7 @@ function noticeFor(error: unknown, spotifyId: string | null): PlayerNotice {
  * El MiniPlayer es el mismo en los dos casos.
  */
 export function PlayerProvider({ children }: { children: ReactNode }) {
-  const { user } = useAuth()
+  const { user, updateUser } = useAuth()
   const userId = user?.id ?? null
   /** Cuenta de Spotify vinculada en el backend (SPOT-01). */
   const linked = user?.spotify != null
@@ -54,6 +98,8 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
 
   const engineRef = useRef<PlaybackEngine | null>(null)
   const modeRef = useRef<PlaybackMode | null>(null)
+  /** Escritorio sin Widevine (Safari, Firefox o Brave con el DRM apagado): usa Connect. */
+  const noDrmRef = useRef(false)
   const volumeRef = useRef(INITIAL_PLAYER_STATE.volume)
   const lastPositionRef = useRef(0)
   /** Última canción pedida (para "Abrir en Spotify" si la app está dormida). */
@@ -100,33 +146,69 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
   }, [])
 
   const showError = useCallback(
-    (error: unknown) =>
-      update({ loading: false, notice: noticeFor(error, requestedRef.current) }),
-    [update],
+    (error: unknown) => {
+      update({ loading: false, notice: noticeFor(error, requestedRef.current, noDrmRef.current) })
+      // "Sin vincular" según el backend: se refresca el perfil para que `user.spotify` quede al día.
+      if (error instanceof SpotifyError && error.notLinked) {
+        void authService
+          .getCurrentUser()
+          .then(updateUser)
+          .catch(() => undefined)
+      }
+    },
+    [update, updateUser],
   )
+
+  /**
+   * Suelta el motor y el token de Spotify: el siguiente "reproducir" crea otro con un token nuevo.
+   * Se usa cuando Spotify corta la sesión (cerrar la app de escritorio, token caducado o revocado).
+   */
+  const resetEngine = useCallback(() => {
+    spotifyAuthService.invalidate()
+    engineRef.current?.dispose()
+    engineRef.current = null
+    activeRef.current = false
+  }, [])
 
   /** Motor de este dispositivo (se crea una vez por sesión). */
   const getEngine = useCallback(
     (forUser: string): PlaybackEngine => {
-      if (engineRef.current) return engineRef.current
-      const mode = modeRef.current ?? detectPlaybackMode()
-      modeRef.current = mode
+      if (engineRef.current && engineRef.current.mode !== 'preview') return engineRef.current
+      // Venía de la vista previa (por ejemplo, se acaba de vincular la cuenta): se suelta.
+      engineRef.current?.dispose()
+      engineRef.current = null
+      const mode = modeRef.current ?? 'connect'
       const getToken = () => spotifyAuthService.getAccessToken(forUser)
       engineRef.current =
         mode === 'sdk'
           ? createSdkEngine(getToken, volumeRef.current, {
               onState: applySnapshot,
               onError: (kind) => update({ loading: false, notice: notice(kind) }),
+              onSessionLost: (error) => {
+                if (error instanceof SpotifyError && error.notLinked) {
+                  showError(error)
+                  return
+                }
+                // Spotify cortó la sesión (por ejemplo, se cerró la app de escritorio): el MiniPlayer
+                // queda en pausa y el siguiente "reproducir" empieza con un motor y un token nuevos.
+                resetEngine()
+                setState((current) => ({ ...current, paused: true, loading: false }))
+              },
             })
           : createConnectEngine(getToken)
       return engineRef.current
     },
-    [applySnapshot, update],
+    [applySnapshot, update, showError, resetEngine],
   )
 
   /** Prepara el dispositivo; si el navegador no admite el SDK, pasa a Connect. */
   const prepareEngine = useCallback(
     async (forUser: string): Promise<{ engine: PlaybackEngine; target: PlaybackTarget }> => {
+      if (!modeRef.current) {
+        const choice = await detectPlaybackMode()
+        modeRef.current = choice.mode
+        noDrmRef.current = choice.desktopWithoutDrm
+      }
       let engine = getEngine(forUser)
       try {
         return { engine, target: await engine.prepare() }
@@ -135,6 +217,8 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
         engine.dispose()
         engineRef.current = null
         modeRef.current = 'connect'
+        // El SDK no arrancó en un equipo de escritorio: mismo aviso que sin Widevine.
+        noDrmRef.current = true
         engine = getEngine(forUser)
         return { engine, target: await engine.prepare() }
       }
@@ -153,14 +237,73 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
       if (!engine) return
       lastCommandRef.current = Date.now()
       action(engine).catch((error: unknown) => {
-        if (error instanceof SpotifyError && error.status === 403 && !error.premiumRequired) {
+        if (error instanceof SpotifyError && error.status === 403 && !error.premiumRequired && !isNotRegistered(error)) {
           void engine.readState().then((snapshot) => snapshot && applySnapshot(snapshot))
+          return
+        }
+        // Sesión perdida al pausar, reanudar o mover la barra: motor nuevo; el siguiente toque
+        // en reproducir vuelve a pedir la canción.
+        if (isSessionError(error)) {
+          resetEngine()
+          setState((current) => ({ ...current, paused: true, loading: false }))
           return
         }
         showError(error)
       })
     },
-    [showError, applySnapshot],
+    [showError, applySnapshot, resetEngine],
+  )
+
+  /**
+   * Vista previa de 30 s (PLAY-01, 2026-12-12) cuando no hay Spotify: sin vincular, sin Premium o sin
+   * acceso a las apps en modo desarrollo. Suena en un `<audio>` de la pestaña; los datos de la canción
+   * salen del catálogo. Si no hay vista previa, avisa.
+   */
+  const startPreview = useCallback(
+    (spotifyId: string, reason: PreviewReason) => {
+      if (engineRef.current?.mode !== 'preview') {
+        engineRef.current?.dispose()
+        engineRef.current = createPreviewEngine(applySnapshot)
+      }
+      const engine = engineRef.current
+      void engine.setVolume(volumeRef.current)
+      requestedRef.current = spotifyId
+      lastPositionRef.current = 0
+      update({
+        visible: true,
+        loading: true,
+        notice: null,
+        pendingSwitch: null,
+        ended: false,
+        positionMs: 0,
+        mode: 'preview',
+        deviceName: null,
+        supportsVolume: true,
+        previewMessage: PREVIEW_MESSAGES[reason],
+      })
+      // Primero el audio (dentro del gesto del usuario), después los datos de la canción.
+      const playing = engine.play(spotifyId)
+      void catalogService
+        .getTrack(spotifyId)
+        .then((track) => {
+          if (requestedRef.current !== spotifyId) return
+          setState((current) => ({
+            ...current,
+            track: { spotifyId, title: track.track_name, artist: track.artist_name, imageUrl: track.album_image_url ?? track.artist_image_url },
+          }))
+        })
+        .catch(() => undefined)
+      playing
+        .then(() => {
+          activeRef.current = true
+          update({ loading: false })
+        })
+        .catch((error: unknown) => {
+          activeRef.current = false
+          showError(error)
+        })
+    },
+    [applySnapshot, update, showError],
   )
 
   const startPlayback = useCallback(
@@ -171,15 +314,15 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
       engineRef.current?.unlockAudio()
       update({ visible: true, loading: true, notice: null, pendingSwitch: null, ended: false, positionMs: 0 })
       if (!linked) {
-        update({ loading: false, notice: notice('unlinked') })
+        startPreview(spotifyId, 'unlinked')
         return
       }
       // El backend no sabe si la cuenta es Premium (Spotify no lo informa en Development Mode): se
       // intenta reproducir y el SDK (account_error) o Spotify (403 PREMIUM_REQUIRED) lo avisan.
-      void (async () => {
+      const attempt = async (retried: boolean): Promise<void> => {
         try {
           const { engine, target } = await prepareEngine(userId)
-          update({ mode: engine.mode, deviceName: target.deviceName, supportsVolume: target.supportsVolume })
+          update({ mode: engine.mode, deviceName: target.deviceName, supportsVolume: target.supportsVolume, previewMessage: null })
           if (!force) {
             // Spotify solo deja sonar un dispositivo a la vez: si ya suena en otro, se pregunta.
             const current = await spotifyApi.currentPlayback(await spotifyAuthService.getAccessToken(userId)).catch(() => null)
@@ -199,11 +342,26 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
             if (snapshot) applySnapshot(snapshot)
           }
         } catch (error) {
+          // Sesión de Spotify perdida: token nuevo, motor nuevo y un reintento sin avisar.
+          if (!retried && isSessionError(error)) {
+            resetEngine()
+            await attempt(true)
+            return
+          }
+          // Sin vincular, sin Premium o sin acceso: suena la vista previa (fuera del gesto, el
+          // navegador puede pedir tocar reproducir otra vez).
+          const reason = previewReasonFor(error)
+          if (reason) {
+            if (reason === 'unlinked') showError(error)
+            startPreview(spotifyId, reason)
+            return
+          }
           showError(error)
         }
-      })()
+      }
+      void attempt(false)
     },
-    [userId, linked, prepareEngine, update, applySnapshot, showError],
+    [userId, linked, prepareEngine, update, applySnapshot, showError, resetEngine, startPreview],
   )
 
   const play = useCallback((spotifyId: string) => startPlayback(spotifyId, false), [startPlayback])

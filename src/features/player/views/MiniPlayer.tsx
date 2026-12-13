@@ -102,9 +102,14 @@ export function MiniPlayer() {
     return (
       <section aria-label="Reproductor" className="border-t border-line bg-surface-nav">
         <div role="status" className="flex min-h-[60px] items-center gap-3 px-4 py-2 md:min-h-[76px] md:px-8 xl:px-16">
-          <p className="min-w-0 flex-1 text-[13px] leading-[1.4] text-fg">
+          <p
+            className={cn(
+              'min-w-0 flex-1 text-[13px] leading-[1.4]',
+              state.notice.kind === 'unlinked' || state.notice.kind === 'no-access' ? 'text-accent' : 'text-fg',
+            )}
+          >
             {state.notice.message}{' '}
-            {(state.notice.kind === 'unlinked' || state.notice.kind === 'not-premium') && (
+            {(state.notice.kind === 'unlinked' || state.notice.kind === 'not-premium' || state.notice.kind === 'no-preview') && (
               <Link to={SETTINGS_PATH} className="rounded font-semibold whitespace-nowrap text-link underline focus-visible:outline-2 focus-visible:outline-fg">
                 Ir a Configuración
               </Link>
@@ -141,6 +146,18 @@ export function MiniPlayer() {
   return (
     <>
       <section aria-label="Reproductor" aria-busy={state.loading || undefined} className="border-t border-line bg-surface-nav">
+        {/*
+          Vista previa de 30 s (PLAY-01, 2026-12-12; no está en Figma): una línea en naranja con el
+          motivo y el enlace a Configuración, encima de los controles.
+        */}
+        {state.mode === 'preview' && state.previewMessage && (
+          <p role="status" className="px-4 pt-2 text-[11px] leading-[1.4] text-accent md:px-8 xl:px-16">
+            {state.previewMessage}{' '}
+            <Link to={SETTINGS_PATH} className="rounded font-semibold whitespace-nowrap underline focus-visible:outline-2 focus-visible:outline-fg">
+              Ir a Configuración
+            </Link>
+          </p>
+        )}
         {/* Móvil (MiniPlayer-04): artwork 36, título y artista, pausa, flecha y cerrar; progreso de 2 px abajo. */}
         <div className="md:hidden">
           <div className="flex h-[60px] items-center gap-3 px-4">

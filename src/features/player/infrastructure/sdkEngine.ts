@@ -45,9 +45,10 @@ export function createSdkEngine(getToken: () => Promise<string>, initialVolume: 
         name: SDK_DEVICE_NAME,
         volume: initialVolume / 100,
         getOAuthToken: (callback) => {
+          // Antes cualquier fallo aquí se mostraba como "Vincula tu cuenta"; ahora decide el reproductor.
           getToken()
             .then(callback)
-            .catch(() => callbacks.onError('unlinked'))
+            .catch((error: unknown) => callbacks.onSessionLost(error))
         },
       })
       player = created
@@ -56,11 +57,14 @@ export function createSdkEngine(getToken: () => Promise<string>, initialVolume: 
         // El navegador no admite el SDK (teléfonos, tabletas): el reproductor pasa a Connect.
         created.addListener('initialization_error', ({ message }) => reject(new EngineUnsupportedError(message)))
         created.addListener('account_error', () => reject(new SpotifyError(403, 'Para reproducir en Junkbox necesitas Spotify Premium.', PREMIUM_REQUIRED)))
-        setTimeout(() => reject(new Error('Spotify tardó demasiado en preparar el reproductor.')), 15000)
+        // Sesión rechazada al iniciar: el reproductor pide un token nuevo y reintenta.
+        created.addListener('authentication_error', ({ message }) => reject(new SpotifyError(401, message)))
+        // Sin respuesta en 15 s (navegador que no termina de iniciar el SDK): se pasa a Connect.
+        setTimeout(() => reject(new EngineUnsupportedError('Spotify tardó demasiado en preparar el reproductor.')), 15000)
       })
       created.addListener('player_state_changed', (sdk) => callbacks.onState(sdk ? toSnapshot(sdk) : INACTIVE))
       created.addListener('account_error', () => callbacks.onError('not-premium'))
-      created.addListener('authentication_error', () => callbacks.onError('unlinked'))
+      created.addListener('authentication_error', ({ message }) => callbacks.onSessionLost(new SpotifyError(401, message)))
       created.addListener('playback_error', () => callbacks.onError('error'))
       created.addListener('not_ready', () => {
         // Spotify dio el dispositivo por desconectado: se descarta para no tener dos reproductores.

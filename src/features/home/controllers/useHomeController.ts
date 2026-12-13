@@ -9,8 +9,11 @@ import { useHomeFeed, type FeedState } from './useHomeFeed'
 
 /** "Hecho para tus oídos": 4 en escritorio (2×2, Figma); el carrusel de móvil muestra todas. */
 const RECOMMENDATIONS = 8
-/** "Conecta por lo que suena": Figma muestra un usuario. */
-const SUGGESTIONS = 1
+/**
+ * "Conecta por lo que suena": Figma muestra un usuario; el propietario pidió al menos 3
+ * (2026-12-12). Si el backend tiene menos usuarios con gustos parecidos, se muestran los que haya.
+ */
+const SUGGESTIONS = 3
 
 const loadRecommendations = (_key: string, signal: AbortSignal) => homeService.getRecommendations(RECOMMENDATIONS, signal)
 const loadSuggestions = (_key: string, signal: AbortSignal) => socialService.getSuggestions(SUGGESTIONS, signal)

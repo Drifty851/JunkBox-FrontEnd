@@ -8,6 +8,9 @@
 
 const API_BASE_URL: string = import.meta.env.VITE_API_BASE_URL ?? '/api/v1'
 
+/** URL completa de una ruta del backend, para lo que no pasa por `request` (por ejemplo un `<audio src>`). */
+export const apiUrl = (path: string): string => `${API_BASE_URL}${path}`
+
 /** Cuerpo de error que envía el backend (dto.ErrorResponse). */
 interface ErrorResponseBody {
   error: string

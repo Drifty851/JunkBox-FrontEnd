@@ -75,7 +75,7 @@ export function ProfilePhoto({ photo, fallbackSrc }: ProfilePhotoProps) {
               <button type="button" onClick={() => fileRef.current?.click()} className={SMALL_BUTTON + ' self-start'}>
                 Elegir imagen del dispositivo
               </button>
-              <p className="text-xs leading-[1.4] text-fg-muted">JPEG, PNG o WebP de hasta 5 MB.</p>
+              <p className="text-xs leading-[1.4] text-fg-muted">JPEG, PNG o WebP. Las fotos grandes se reducen antes de subirlas.</p>
               {photo.fileError && (
                 <p role="alert" className="text-xs leading-[1.4] text-fg">
                   {photo.fileError}

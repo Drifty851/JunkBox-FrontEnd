@@ -1,3 +1,4 @@
+import { shrinkAvatar } from './avatarResize'
 import type { UserProfile } from '../../auth/models/auth.types'
 import { authService } from '../../auth/services/authService'
 import { profileApi } from '../infrastructure/profileApi'
@@ -16,8 +17,12 @@ export const profileService = {
     return response.message
   },
 
-  /** Sube una foto del dispositivo. Sin `crop`, el servidor toma el cuadrado central. */
-  uploadAvatar(file: File, crop: AvatarCrop | null): Promise<UserProfile> {
+  /**
+   * Sube una foto del dispositivo. Sin `crop`, el servidor toma el cuadrado central. Las fotos
+   * grandes se reducen antes en el navegador (`shrinkAvatar`).
+   */
+  async uploadAvatar(original: File, originalCrop: AvatarCrop | null): Promise<UserProfile> {
+    const { file, crop } = await shrinkAvatar(original, originalCrop)
     const form = new FormData()
     form.append('file', file)
     if (crop) {
