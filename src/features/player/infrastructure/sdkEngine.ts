@@ -57,8 +57,11 @@ export function createSdkEngine(getToken: () => Promise<string>, initialVolume: 
         // El navegador no admite el SDK (teléfonos, tabletas): el reproductor pasa a Connect.
         created.addListener('initialization_error', ({ message }) => reject(new EngineUnsupportedError(message)))
         created.addListener('account_error', () => reject(new SpotifyError(403, 'Para reproducir en Junkbox necesitas Spotify Premium.', PREMIUM_REQUIRED)))
-        // Sesión rechazada al iniciar: el reproductor pide un token nuevo y reintenta.
-        created.addListener('authentication_error', ({ message }) => reject(new SpotifyError(401, message)))
+        // Sesión rechazada al iniciar: el reproductor pide un token nuevo y reintenta. Si el motivo son
+        // los permisos del token (SPOT-02), reintentar no sirve: se pasa a Connect (la app de Spotify).
+        created.addListener('authentication_error', ({ message }) =>
+          reject(/scope/i.test(message) ? new EngineUnsupportedError(message, 'scopes') : new SpotifyError(401, message)),
+        )
         // Sin respuesta en 15 s (navegador que no termina de iniciar el SDK): se pasa a Connect.
         setTimeout(() => reject(new EngineUnsupportedError('Spotify tardó demasiado en preparar el reproductor.')), 15000)
       })

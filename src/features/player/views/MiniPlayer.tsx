@@ -71,7 +71,7 @@ function CloseButton() {
  * junto al icono volume-2 en escritorio, el aviso sin Spotify Premium y la vista ampliada.
  */
 export function MiniPlayer() {
-  const { state, setExpanded, confirmSwitch, cancelSwitch } = usePlayer()
+  const { state, setExpanded, confirmSwitch, cancelSwitch, playPreview } = usePlayer()
   if (!state.visible) return null
 
   if (state.pendingSwitch) {
@@ -99,36 +99,50 @@ export function MiniPlayer() {
   }
 
   if (state.notice) {
+    const appSpotifyId = state.notice.kind === 'no-device' ? (state.notice.spotifyId ?? null) : null
     return (
       <section aria-label="Reproductor" className="border-t border-line bg-surface-nav">
         <div role="status" className="flex min-h-[60px] items-center gap-3 px-4 py-2 md:min-h-[76px] md:px-8 xl:px-16">
-          <p
-            className={cn(
-              'min-w-0 flex-1 text-[13px] leading-[1.4]',
-              state.notice.kind === 'unlinked' || state.notice.kind === 'no-access' ? 'text-accent' : 'text-fg',
-            )}
-          >
-            {state.notice.message}{' '}
-            {(state.notice.kind === 'unlinked' || state.notice.kind === 'not-premium' || state.notice.kind === 'no-preview') && (
-              <Link to={SETTINGS_PATH} className="rounded font-semibold whitespace-nowrap text-link underline focus-visible:outline-2 focus-visible:outline-fg">
-                Ir a Configuración
-              </Link>
-            )}
-          </p>
-          {/*
-            Spotify Connect con la app dormida (2026-11-19): abre la canción en la app de Spotify (en
-            otra pestaña, para que Junkbox siga abierto); al volver, PlayerProvider la pide de nuevo.
-          */}
-          {state.notice.kind === 'no-device' && state.notice.spotifyId && (
-            <a
-              href={spotifyUrl('song', state.notice.spotifyId)}
-              target="_blank"
-              rel="noopener noreferrer"
-              className={SWITCH_BUTTON + ' shrink-0 border border-action bg-action text-on-action'}
+          {/* En móvil los botones van debajo del texto para que el aviso se lea completo. */}
+          <div className="flex min-w-0 flex-1 flex-col gap-2 md:flex-row md:items-center md:gap-3">
+            <p
+              className={cn(
+                'min-w-0 flex-1 text-[13px] leading-[1.4]',
+                state.notice.kind === 'unlinked' || state.notice.kind === 'no-access' ? 'text-accent' : 'text-fg',
+              )}
             >
-              Abrir en Spotify
-            </a>
-          )}
+              {state.notice.message}{' '}
+              {(state.notice.kind === 'unlinked' || state.notice.kind === 'not-premium' || state.notice.kind === 'no-preview') && (
+                <Link to={SETTINGS_PATH} className="rounded font-semibold whitespace-nowrap text-link underline focus-visible:outline-2 focus-visible:outline-fg">
+                  Ir a Configuración
+                </Link>
+              )}
+            </p>
+            {appSpotifyId && (
+              <div className="flex shrink-0 flex-wrap gap-2">
+                {/*
+                  Spotify Connect con la app dormida (2026-11-19): abre la canción en la app de Spotify
+                  (en otra pestaña, para que Junkbox siga abierto); al volver, PlayerProvider la toma.
+                  Sin la app (2026-12-12): la vista previa de 30 s de Deezer en la pestaña.
+                */}
+                <a
+                  href={spotifyUrl('song', appSpotifyId)}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className={SWITCH_BUTTON + ' border border-action bg-action text-on-action'}
+                >
+                  Abrir en Spotify
+                </a>
+                <button
+                  type="button"
+                  onClick={() => playPreview(appSpotifyId)}
+                  className={SWITCH_BUTTON + ' border border-line text-fg hover:bg-surface-input-disabled'}
+                >
+                  Escuchar 30 s aquí
+                </button>
+              </div>
+            )}
+          </div>
           <CloseButton />
         </div>
       </section>
@@ -145,7 +159,20 @@ export function MiniPlayer() {
 
   return (
     <>
-      <section aria-label="Reproductor" aria-busy={state.loading || undefined} className="border-t border-line bg-surface-nav">
+      {/*
+        Tocar una zona vacía del MiniPlayer abre la vista ampliada (petición del propietario,
+        2026-12-12). Los botones, enlaces y la barra hacen lo suyo; con teclado está la flecha.
+      */}
+      {/* oxlint-disable-next-line jsx-a11y/click-events-have-key-events, jsx-a11y/no-noninteractive-element-interactions */}
+      <section
+        aria-label="Reproductor"
+        aria-busy={state.loading || undefined}
+        onClick={(event) => {
+          if (!(event.target instanceof Element) || event.target.closest('a, button, input, [role="slider"]')) return
+          setExpanded(true)
+        }}
+        className="cursor-pointer border-t border-line bg-surface-nav"
+      >
         {/*
           Vista previa de 30 s (PLAY-01, 2026-12-12; no está en Figma): una línea en naranja con el
           motivo y el enlace a Configuración, encima de los controles.

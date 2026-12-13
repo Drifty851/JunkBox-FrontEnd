@@ -76,8 +76,11 @@ export function ReviewCard({
   follow,
   like,
   save,
+  snippet,
 }: {
   review: ReviewCardData
+  /** SnippetPlayer del fragmento de la reseña (REV-03), debajo del texto. */
+  snippet?: ReactNode
   className?: string
   full?: boolean
   follow?: FollowControl
@@ -141,6 +144,8 @@ export function ReviewCard({
       </div>
 
       <p className="w-full text-sm leading-[1.4] break-words whitespace-pre-line text-fg">{review.content}</p>
+
+      {snippet}
 
       <footer className="flex w-full items-center gap-5 text-xs leading-[1.4] text-fg">
         {like ? (

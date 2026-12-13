@@ -7,6 +7,7 @@ import { albumPath, artistPath, songPath } from '../../catalog/models/catalogPat
 import { useLoad, type LoadState } from '../../catalog/controllers/useLoad'
 import { catalogService } from '../../music/services/catalogService'
 import type { Rating, Review, ReviewTargetType } from '../models/review.types'
+import { snippetOf, type ReviewSnippet } from '../models/snippet'
 import {
   isReviewTargetType,
   RATING_STEP,
@@ -27,6 +28,9 @@ export interface ReviewTargetView {
   imageUrl: string | null
   /** Ficha a la que se vuelve al publicar o cancelar. */
   href: string
+  /** Canciones: ID de Spotify y duración, para el fragmento (REV-03). null en álbumes y artistas. */
+  spotifyId: string | null
+  durationMs: number | null
 }
 
 export interface MyContribution {
@@ -47,6 +51,8 @@ async function loadTarget(key: string, signal: AbortSignal): Promise<ReviewTarge
       subtitle: [track.artist_name, track.album_title, 'Canción'].filter(Boolean).join(' · '),
       imageUrl: track.album_image_url,
       href: songPath(track.spotify_id),
+      spotifyId: track.spotify_id,
+      durationMs: track.duration_ms,
     }
   }
   if (type === 'album') {
@@ -58,6 +64,8 @@ async function loadTarget(key: string, signal: AbortSignal): Promise<ReviewTarge
       subtitle: [album.artist_name, album.album_type === 'single' ? 'Sencillo' : 'Álbum'].join(' · '),
       imageUrl: album.image_url,
       href: albumPath(album.id),
+      spotifyId: null,
+      durationMs: null,
     }
   }
   const artist = await catalogService.getArtist(id, signal)
@@ -68,6 +76,8 @@ async function loadTarget(key: string, signal: AbortSignal): Promise<ReviewTarge
     subtitle: 'Artista',
     imageUrl: artist.image_url,
     href: artistPath(artist.id),
+    spotifyId: null,
+    durationMs: null,
   }
 }
 
@@ -91,12 +101,15 @@ export interface WriteReviewController {
   submitting: boolean
   setScore: (score: number) => void
   setContent: (content: string) => void
+  setSnippet: (snippet: ReviewSnippet | null) => void
   /** Elige el objetivo desde el buscador de la pantalla. */
   chooseTarget: (type: ReviewTargetType, id: string) => void
   handleSubmit: (event: FormEvent<HTMLFormElement>) => void
   /** Abren la confirmación (CU-11 y CU-15); no borran todavía. */
   removeRating: () => void
   removeReview: () => void
+  /** Quita el fragmento guardado (PUT de la reseña sin fragmento, REV-03). */
+  removeSnippet: () => void
   /** Qué se va a eliminar mientras la confirmación está abierta. */
   pendingRemoval: RemovalKind | null
   confirmRemoval: () => void
@@ -104,7 +117,7 @@ export interface WriteReviewController {
   cancel: () => void
 }
 
-export type RemovalKind = 'rating' | 'review'
+export type RemovalKind = 'rating' | 'review' | 'snippet'
 
 /**
  * Controlador de Escribir Reseña (módulo Calificaciones y Reseñas).
@@ -138,6 +151,7 @@ export function useWriteReviewController(): WriteReviewController {
   const defaults: WriteReviewValues = {
     score: existing?.rating?.score ?? 0,
     content: existing?.review?.content ?? '',
+    snippet: existing?.review ? snippetOf(existing.review) : null,
   }
   const values = draft !== null && draft.key === mineKey ? draft.values : defaults
 
@@ -169,7 +183,7 @@ export function useWriteReviewController(): WriteReviewController {
         .then(() =>
           content === ''
             ? null
-            : reviewsService.saveReview(resolved.type, resolved.id, content, existing?.review?.id ?? null),
+            : reviewsService.saveReview(resolved.type, resolved.id, content, existing?.review?.id ?? null, values.snippet),
         )
         .then(() => navigate(resolved.href))
         .catch((error: unknown) => {
@@ -205,6 +219,7 @@ export function useWriteReviewController(): WriteReviewController {
     submitting,
     setScore: (score) => update({ score }),
     setContent: (content) => update({ content }),
+    setSnippet: (snippet) => update({ snippet }),
     chooseTarget: (type, id) => {
       setDraft(null)
       setFieldErrors({})
@@ -218,6 +233,9 @@ export function useWriteReviewController(): WriteReviewController {
     removeReview: () => {
       if (existing?.review && !submitting) setPendingRemoval('review')
     },
+    removeSnippet: () => {
+      if (existing?.review && snippetOf(existing.review) && !submitting) setPendingRemoval('snippet')
+    },
     pendingRemoval,
     confirmRemoval: () => {
       const kind = pendingRemoval
@@ -226,6 +244,9 @@ export function useWriteReviewController(): WriteReviewController {
       const review = existing?.review
       if (kind === 'rating' && rating) remove(() => reviewsService.deleteRating(rating.id))
       if (kind === 'review' && review) remove(() => reviewsService.deleteReview(review.id))
+      // El PUT reemplaza la reseña: mismo texto, sin fragmento.
+      if (kind === 'snippet' && review && resolved)
+        remove(() => reviewsService.saveReview(resolved.type, resolved.id, review.content, review.id, null))
     },
     cancelRemoval: () => setPendingRemoval(null),
     cancel: () => (resolved ? navigate(resolved.href) : navigate(-1)),

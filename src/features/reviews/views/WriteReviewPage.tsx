@@ -1,6 +1,5 @@
 import { useId, useState } from 'react'
 import circleCheckIcon from '../../../assets/icons/circle-check.svg'
-import playCircleIcon from '../../../assets/icons/play-circle.svg'
 import searchIcon from '../../../assets/icons/search-20.svg'
 import xIcon from '../../../assets/icons/x-16.svg'
 import { ConfirmDialog } from '../../../shared/ui/ConfirmDialog'
@@ -12,7 +11,9 @@ import { cn } from '../../../shared/utils/cn'
 import { formatRating } from '../../../shared/utils/formatRating'
 import { useSearchSuggestions } from '../../search/controllers/useSearchSuggestions'
 import { useWriteReviewController, type ReviewTargetView } from '../controllers/useWriteReviewController'
+import { snippetOf } from '../models/snippet'
 import { countCharacters, ratingLabel, REVIEW_MAX_LENGTH } from '../models/writeReview'
+import { AudioSnippetPicker } from './AudioSnippetPicker'
 
 const MAX_LABEL = REVIEW_MAX_LENGTH.toLocaleString('es-ES', { useGrouping: 'always' })
 
@@ -21,7 +22,7 @@ const MAX_LABEL = REVIEW_MAX_LENGTH.toLocaleString('es-ES', { useGrouping: 'alwa
  * Módulo Calificaciones y Reseñas: POST /ratings (estrellas) y POST/PUT /reviews (texto); se puede
  * calificar, reseñar o las dos, pero no ninguna (2026-11-15); GET /ratings/my y DELETE /ratings|/reviews/{id}.
  * Escritorio: ReviewForm de 744 y ComposerContext de 344 (separación 64). Móvil: solo el formulario.
- * AudioSnippetPicker ("Elige tus 30 segundos") queda desactivado hasta que exista el reproductor.
+ * AudioSnippetPicker ("Elige tus 30 segundos", REV-03): fragmento opcional de 5 a 30 s, solo canciones.
  */
 export function WriteReviewPage() {
   const controller = useWriteReviewController()
@@ -106,7 +107,14 @@ export function WriteReviewPage() {
           {fieldErrors.content && <p role="alert" className="text-xs leading-[1.4] text-accent">{fieldErrors.content}</p>}
         </div>
 
-        <AudioSnippetPicker />
+        <AudioSnippetPicker
+          song={resolved?.type === 'song' && resolved.spotifyId ? { spotifyId: resolved.spotifyId, durationMs: resolved.durationMs, title: resolved.title } : null}
+          notSong={resolved !== null && resolved.type !== 'song'}
+          value={values.snippet}
+          onChange={controller.setSnippet}
+          withoutText={values.content.trim() === ''}
+          disabled={!ready || submitting}
+        />
 
         {formError && <FormAlert message={formError} />}
 
@@ -143,6 +151,16 @@ export function WriteReviewPage() {
                   Eliminar mi reseña
                 </button>
               )}
+              {existing.review && snippetOf(existing.review) && (
+                <button
+                  type="button"
+                  onClick={controller.removeSnippet}
+                  disabled={submitting}
+                  className="cursor-pointer rounded text-fg-muted underline hover:text-fg focus-visible:outline-2 focus-visible:outline-fg disabled:cursor-progress"
+                >
+                  Quitar mi fragmento
+                </button>
+              )}
             </div>
           )}
         </div>
@@ -151,13 +169,21 @@ export function WriteReviewPage() {
       {/* Confirmación antes de borrar (CU-11 y CU-15, decisión del propietario 2026-11-30). */}
       <ConfirmDialog
         open={controller.pendingRemoval !== null}
-        title={controller.pendingRemoval === 'rating' ? '¿Quitar tu calificación?' : '¿Eliminar tu reseña?'}
+        title={
+          controller.pendingRemoval === 'rating'
+            ? '¿Quitar tu calificación?'
+            : controller.pendingRemoval === 'snippet'
+              ? '¿Quitar tu fragmento?'
+              : '¿Eliminar tu reseña?'
+        }
         description={
           controller.pendingRemoval === 'rating'
             ? 'Se borrará tu calificación y el promedio se actualizará. Esta acción no se puede deshacer.'
-            : 'Tu reseña dejará de verse en toda la comunidad. Esta acción no se puede deshacer.'
+            : controller.pendingRemoval === 'snippet'
+              ? 'Tu reseña seguirá publicada, pero sin el fragmento de la canción.'
+              : 'Tu reseña dejará de verse en toda la comunidad. Esta acción no se puede deshacer.'
         }
-        confirmLabel={controller.pendingRemoval === 'rating' ? 'Quitar' : 'Eliminar'}
+        confirmLabel={controller.pendingRemoval === 'review' ? 'Eliminar' : 'Quitar'}
         onConfirm={controller.confirmRemoval}
         onCancel={controller.cancelRemoval}
       />
@@ -312,40 +338,3 @@ function SelectedMusicPreview({ target }: { target: ReviewTargetView }) {
   )
 }
 
-/** Alturas de las barras del Waveform de Figma (AudioSnippetPicker-03). Las 9–30 están dentro del rango. */
-const WAVE = [8, 26, 16, 8, 32, 28, 26, 26, 28, 32, 8, 16, 26, 8, 22, 8, 26, 16, 8, 32, 28, 26, 26, 28, 32, 8, 16, 26, 8, 22, 8, 26, 16, 8, 32, 28, 26, 26, 28, 32]
-
-/**
- * AudioSnippetPicker (Figma · 14296:6377): "Elige tus 30 segundos". DESACTIVADO: no hay
- * reproductor ni fragmento en el backend (HOME-06). Se muestra la plantilla de Figma.
- */
-function AudioSnippetPicker() {
-  return (
-    <div
-      aria-disabled="true"
-      title="Disponible cuando exista el reproductor"
-      className="flex w-full flex-col gap-2 rounded-lg border border-line p-3 opacity-60"
-    >
-      <div className="flex w-full items-center justify-between">
-        <p className="text-[13px] leading-[1.4] font-semibold text-fg">Elige tus 30 segundos</p>
-        <MaskIcon src={playCircleIcon} size={24} className="bg-fg" />
-      </div>
-      <div aria-hidden="true" className="relative flex h-10 w-full items-center gap-1">
-        {WAVE.map((height, index) => (
-          <span
-            key={index}
-            className={cn('min-w-px flex-1 rounded-[2px]', index >= 9 && index <= 30 ? 'bg-fg' : 'bg-line')}
-            style={{ height }}
-          />
-        ))}
-        <span className="absolute top-0 left-[22%] h-10 w-[1%] rounded-[2px] bg-fg" />
-        <span className="absolute top-0 left-[77%] h-10 w-[1%] rounded-[2px] bg-fg" />
-      </div>
-      <div className="flex w-full items-start justify-between text-xs leading-[1.4]">
-        <p className="whitespace-pre text-fg">Inicio   0:45</p>
-        <p className="text-fg-placeholder">30 s · próximamente</p>
-        <p className="whitespace-pre text-fg">Fin   1:15</p>
-      </div>
-    </div>
-  )
-}

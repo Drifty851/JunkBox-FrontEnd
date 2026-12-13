@@ -1,3 +1,5 @@
+import { SnippetPlayer } from '../../player/views/SnippetPlayer'
+import { snippetOf } from '../../reviews/models/snippet'
 import { writeReviewPathFor } from '../../reviews/models/writeReview'
 import { ReviewCard } from '../../../shared/ui/ReviewCard'
 import { defaultAvatarUrl } from '../../../shared/utils/defaultAvatar'
@@ -37,6 +39,10 @@ export function SocialReviewCard({ review, music, full = false }: SocialReviewCa
   const save = useSave(review.id, review.saved_by_me)
   const name = author.display_name?.trim() || author.username
   const own = user?.id === author.id
+  // Fragmento (REV-03): solo canciones, con su ID de Spotify para reproducirlo.
+  const fragment = snippetOf(review)
+  const summary = review.target.summary
+  const spotifyId = review.target.type === 'song' && summary && 'spotify_id' in summary ? summary.spotify_id : null
 
   return (
     <ReviewCard
@@ -62,6 +68,17 @@ export function SocialReviewCard({ review, music, full = false }: SocialReviewCa
       follow={own ? undefined : { following: follow.following, pending: follow.pending, onToggle: follow.toggle }}
       like={{ liked: like.liked, count: like.count, pending: like.pending, onToggle: like.toggle }}
       save={{ saved: save.saved, pending: save.pending, onToggle: save.toggle }}
+      snippet={
+        fragment && spotifyId ? (
+          <SnippetPlayer
+            playKey={`review:${review.id}`}
+            spotifyId={spotifyId}
+            startMs={fragment.startMs}
+            durationMs={fragment.durationMs}
+            title={music?.title ?? 'la canción'}
+          />
+        ) : undefined
+      }
     />
   )
 }

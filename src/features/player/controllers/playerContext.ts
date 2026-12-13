@@ -1,10 +1,21 @@
 import { createContext, useContext } from 'react'
-import type { PlayerState } from '../models/player'
+import type { PlayerState, SnippetRequest } from '../models/player'
 
 export interface PlayerContextValue {
   state: PlayerState
   /** Reproduce una canción por su ID de Spotify. Si falta Spotify Premium, muestra el aviso. */
   play: (spotifyId: string) => void
+  /**
+   * Vista previa de 30 s de la canción (sin la app de Spotify): botón "Escuchar 30 s aquí" del aviso
+   * de la app dormida (2026-12-12).
+   */
+  playPreview: (spotifyId: string) => void
+  /**
+   * Fragmento de una reseña de fondo (REV-03): pausa el MiniPlayer, suena el tramo y se detiene solo.
+   * Con la misma `key` sonando, lo detiene.
+   */
+  playSnippet: (request: SnippetRequest) => void
+  stopSnippet: () => void
   /** Ya sonaba en otro dispositivo: reproducir aquí de todos modos. */
   confirmSwitch: () => void
   /** Ya sonaba en otro dispositivo: no cambiar. */

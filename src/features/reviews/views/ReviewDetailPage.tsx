@@ -13,7 +13,7 @@ import { CommentThread } from './CommentThread'
  * Cabecera con flecha y "La reseña de …" (Heading/28 Bold), la ReviewCard completa, la línea
  * "Medallones · Hoke · Publicada hoy a las 9:31" y los comentarios (a la derecha desde 1280 px,
  * debajo en pantallas menores).
- * No se muestra el SnippetPlayer (fragmento de 30 s): la reseña no guarda qué fragmento es.
+ * El SnippetPlayer (fragmento de la reseña, REV-03) lo pinta la tarjeta (SocialReviewCard).
  */
 export function ReviewDetailPage() {
   const navigate = useNavigate()

@@ -1,3 +1,4 @@
+import type { ReviewSnippet } from '../models/snippet'
 import { ApiError } from '../../../shared/api/httpClient'
 import { authService } from '../../auth/services/authService'
 import { reviewsApi } from '../infrastructure/reviewsApi'
@@ -61,15 +62,26 @@ export const reviewsService = {
    * responde 409 (ya había una), hace PUT sobre el `review_id` que trae el 409 (REV-02) o, si no
    * lo trae, sobre la que devuelva GET /reviews/my.
    */
-  async saveReview(type: ReviewTargetType, id: string, content: string, existingId: string | null): Promise<Review> {
-    if (existingId) return call((token) => reviewsApi.updateReview(existingId, { content }, token))
+  /**
+   * Crea o reemplaza mi reseña. `snippet` (REV-03, solo canciones): el PUT reemplaza todo, así que
+   * al editar se vuelve a enviar; sin él, el backend quita el fragmento.
+   */
+  async saveReview(
+    type: ReviewTargetType,
+    id: string,
+    content: string,
+    existingId: string | null,
+    snippet: ReviewSnippet | null = null,
+  ): Promise<Review> {
+    const fragment = snippet && type === 'song' ? { snippet_start_ms: snippet.startMs, snippet_duration_ms: snippet.durationMs } : {}
+    if (existingId) return call((token) => reviewsApi.updateReview(existingId, { content, ...fragment }, token))
     try {
-      return await call((token) => reviewsApi.createReview({ target_type: type, target_id: id, content }, token))
+      return await call((token) => reviewsApi.createReview({ target_type: type, target_id: id, content, ...fragment }, token))
     } catch (error) {
       if (!(error instanceof ApiError && error.status === 409)) throw error
       const reviewId = conflictReviewId(error) ?? (await reviewsService.findMyReview(type, id))?.id
       if (!reviewId) throw error
-      return call((token) => reviewsApi.updateReview(reviewId, { content }, token))
+      return call((token) => reviewsApi.updateReview(reviewId, { content, ...fragment }, token))
     }
   },
 

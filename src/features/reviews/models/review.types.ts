@@ -62,6 +62,12 @@ export interface Review {
   /** Siempre false: los guardados no existen todavía en el backend. */
   saved_by_me: boolean
   following_author: boolean
+  /**
+   * Fragmento de la canción que eligió el autor (REV-03, commit fa89be4): los dos o ninguno (null).
+   * Opcionales mientras algún backend desplegado no los envíe.
+   */
+  snippet_start_ms?: number | null
+  snippet_duration_ms?: number | null
   author: ReviewAuthor
   created_at: string
   updated_at: string
@@ -85,9 +91,15 @@ export interface CreateReviewRequest {
   title?: string
   /** De 5 a 5000 caracteres. */
   content: string
+  /** REV-03: solo canciones; los dos juntos; duración de 5000 a 30000. */
+  snippet_start_ms?: number
+  snippet_duration_ms?: number
 }
 
+/** PUT reemplaza todo: si se omite el fragmento, se quita. */
 export interface UpdateReviewRequest {
   title?: string
   content: string
+  snippet_start_ms?: number
+  snippet_duration_ms?: number
 }

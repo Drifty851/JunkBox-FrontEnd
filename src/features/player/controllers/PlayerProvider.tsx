@@ -7,7 +7,7 @@ import { createPreviewEngine, PreviewBusyError, PreviewUnavailableError } from '
 import { createSdkEngine } from '../infrastructure/sdkEngine'
 import { spotifyApi, SpotifyError } from '../infrastructure/spotifyApi'
 import { EngineUnsupportedError, NoDeviceError, type EngineSnapshot, type PlaybackEngine, type PlaybackMode, type PlaybackTarget } from '../models/playback'
-import { INITIAL_PLAYER_STATE, type PlayerNotice, type PlayerState } from '../models/player'
+import { INITIAL_PLAYER_STATE, type PlayerNotice, type PlayerState, type SnippetRequest } from '../models/player'
 import { SPOTIFY_NO_ACCESS_MESSAGE } from '../models/spotify'
 import { detectPlaybackMode } from '../services/playbackMode'
 import { spotifyAuthService } from '../services/spotifyAuthService'
@@ -48,11 +48,12 @@ const isNotRegistered = (error: unknown): boolean =>
 const isSessionError = (error: unknown): boolean => error instanceof SpotifyError && error.status === 401 && !error.notLinked
 
 /** Por qué suena la vista previa en lugar de la canción completa (PLAY-01). */
-type PreviewReason = 'unlinked' | 'not-premium' | 'no-access'
+type PreviewReason = 'unlinked' | 'not-premium' | 'no-access' | 'no-app'
 const PREVIEW_MESSAGES: Record<PreviewReason, string> = {
   unlinked: 'Vista previa de 30 s. Requieres vincular tu cuenta para escuchar la canción completa.',
   'not-premium': 'Vista previa de 30 s. Para escuchar la canción completa necesitas Spotify Premium.',
   'no-access': 'Vista previa de 30 s. Tu cuenta de Spotify aún no tiene acceso: pide al equipo de Junkbox que agregue tu correo de Spotify a las dos API.',
+  'no-app': 'Vista previa de 30 s. Para escuchar la canción completa abre la app de Spotify en este dispositivo.',
 }
 
 /** Error de Spotify que se resuelve con la vista previa, o null si es otro tipo de fallo. */
@@ -112,10 +113,36 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
    * vuelve a preguntar.
    */
   const activeRef = useRef(false)
+  /**
+   * El motor de Spotify tiene cargado un fragmento (REV-03), no la canción del MiniPlayer: sus
+   * eventos y lecturas no se pasan al MiniPlayer hasta que se vuelva a reproducir desde él.
+   */
+  const detachedRef = useRef(false)
+  /** Donde iba la canción del MiniPlayer al pausarla por un fragmento: se reanuda ahí. */
+  const resumeRef = useRef<{ spotifyId: string; positionMs: number } | null>(null)
+  /** Fragmento sonando: motor, temporizadores y si es la vista previa. */
+  const snippetRef = useRef<
+    (SnippetRequest & { engine: PlaybackEngine; preview: boolean; timers: number[]; started: boolean }) | null
+  >(null)
+  /** Pedido de fragmento en curso (para descartar respuestas de uno anterior). */
+  const snippetRequestRef = useRef<string | null>(null)
+  /** Spotify ya falló para los fragmentos: los siguientes van directo a la vista previa (dentro del gesto). */
+  const snippetPreviewOnlyRef = useRef(false)
+
+  /** Estado más reciente, para los callbacks estables (fragmentos). */
+  const stateRef = useRef(state)
+  useEffect(() => {
+    stateRef.current = state
+  })
+  // Al vincular o desvincular, los fragmentos vuelven a intentar Spotify.
+  useEffect(() => {
+    snippetPreviewOnlyRef.current = false
+  }, [linked])
 
   const update = useCallback((patch: Partial<PlayerState>) => setState((current) => ({ ...current, ...patch })), [])
 
   const applySnapshot = useCallback((snapshot: EngineSnapshot) => {
+    if (detachedRef.current) return
     if (!snapshot.active) {
       // Otra pestaña, otro dispositivo o la app de Spotify tomó la música: el MiniPlayer sigue a la
       // vista con la canción en pausa (decisión del propietario, 2026-11-15).
@@ -217,8 +244,9 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
         engine.dispose()
         engineRef.current = null
         modeRef.current = 'connect'
-        // El SDK no arrancó en un equipo de escritorio: mismo aviso que sin Widevine.
-        noDrmRef.current = true
+        // El SDK no arrancó en un equipo de escritorio: mismo aviso que sin Widevine. Si fue por los
+        // permisos del token (SPOT-02), el aviso es el de abrir la app de Spotify, como en el celular.
+        noDrmRef.current = error.reason === 'browser'
         engine = getEngine(forUser)
         return { engine, target: await engine.prepare() }
       }
@@ -254,6 +282,137 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
     [showError, applySnapshot, resetEngine],
   )
 
+  /** Termina el fragmento (REV-03): detiene su audio y suelta la vista previa si era ella. */
+  const stopSnippet = useCallback(() => {
+    snippetRequestRef.current = null
+    const current = snippetRef.current
+    snippetRef.current = null
+    if (current) {
+      current.timers.forEach((timer) => window.clearTimeout(timer))
+      void current.engine.pause().catch(() => undefined)
+      if (current.preview) current.engine.dispose()
+    }
+    setState((now) => (now.snippet ? { ...now, snippet: null } : now))
+  }, [])
+
+  /**
+   * Antes de un fragmento se pausa la canción del MiniPlayer (decisión del propietario, 2026-12-12);
+   * al volver a reproducirla desde el MiniPlayer sigue donde iba.
+   */
+  const pauseForSnippet = useCallback(() => {
+    const engine = engineRef.current
+    if (!engine) return
+    void engine.pause().catch(() => undefined)
+    // La vista previa del MiniPlayer tiene su propio audio: basta con pausarla.
+    if (engine.mode === 'preview') return
+    const track = stateRef.current.track
+    if (activeRef.current && track) resumeRef.current = { spotifyId: track.spotifyId, positionMs: lastPositionRef.current }
+    activeRef.current = false
+    setState((now) => (now.track ? { ...now, paused: true, loading: false } : now))
+  }, [])
+
+  /** Sigue el fragmento: ilumina las barras y lo detiene al cumplir su duración. */
+  const watchSnippet = useCallback(
+    (entry: NonNullable<typeof snippetRef.current>) => {
+      const finish = () => {
+        if (snippetRef.current === entry) stopSnippet()
+      }
+      const tick = () => {
+        void entry.engine
+          .readState()
+          .then((snapshot) => {
+            if (snippetRef.current !== entry || !snapshot) return
+            // Spotify todavía informa de la canción anterior.
+            if (!entry.preview && snapshot.track?.spotifyId && snapshot.track.spotifyId !== entry.spotifyId) return
+            const progress = Math.min(entry.durationMs, Math.max(0, snapshot.positionMs - (entry.preview ? 0 : entry.startMs)))
+            if (progress >= entry.durationMs - 150) return finish()
+            if (!snapshot.paused) entry.started = true
+            // Se pausó desde fuera (la vista previa terminó o se pausó en la app de Spotify).
+            else if (entry.started) return finish()
+            setState((now) =>
+              now.snippet?.key === entry.key
+                ? { ...now, snippet: { ...now.snippet, status: snapshot.paused ? 'loading' : 'playing', progressMs: progress } }
+                : now,
+            )
+          })
+          .catch(() => undefined)
+      }
+      // Connect pregunta a Spotify por la red: cada segundo; el SDK y el audio son locales.
+      entry.timers.push(window.setInterval(tick, entry.engine.mode === 'connect' ? 1000 : 200))
+      // Por si Spotify nunca empieza: se suelta como mucho 20 s después de lo que dura.
+      entry.timers.push(window.setTimeout(finish, entry.durationMs + 20000))
+    },
+    [stopSnippet],
+  )
+
+  /** Fragmento con la vista previa de Deezer (sin Premium): los primeros segundos de los 30 s. */
+  const playSnippetPreview = useCallback(
+    (request: SnippetRequest) => {
+      const durationMs = Math.min(request.durationMs, 30000)
+      const entry = { ...request, durationMs, engine: createPreviewEngine(() => undefined), preview: true, timers: [], started: false }
+      snippetRef.current = entry
+      update({ snippet: { key: request.key, status: 'loading', progressMs: 0, durationMs, preview: true } })
+      void entry.engine.setVolume(volumeRef.current)
+      entry.engine
+        .play(request.spotifyId, 0)
+        .then(() => entry.engine.readState())
+        .then((snapshot) => {
+          if (snippetRef.current !== entry) return
+          // El navegador bloqueó el audio (fuera del gesto): se suelta y el usuario vuelve a tocar.
+          if (!snapshot || snapshot.paused) return stopSnippet()
+          watchSnippet(entry)
+        })
+        .catch((error: unknown) => {
+          if (snippetRef.current !== entry) return
+          snippetRef.current = null
+          entry.engine.dispose()
+          const message = error instanceof PreviewBusyError ? error.message : 'Esta canción no tiene vista previa para escuchar el fragmento.'
+          update({ snippet: { key: request.key, status: 'error', message, progressMs: 0, durationMs, preview: true } })
+        })
+    },
+    [update, watchSnippet, stopSnippet],
+  )
+
+  /**
+   * Fragmento de una reseña (REV-03), de fondo: sin MiniPlayer, solo se iluminan sus barras. Con
+   * Spotify Premium suena el tramo exacto (mismo motor que el MiniPlayer: Spotify deja sonar un solo
+   * dispositivo); sin Spotify, o si Spotify falla, la vista previa de Deezer con su aviso.
+   */
+  const playSnippet = useCallback(
+    (request: SnippetRequest) => {
+      const current = stateRef.current.snippet
+      const sameKey = current?.key === request.key && current.status !== 'error'
+      stopSnippet()
+      if (sameKey || !userId) return
+      pauseForSnippet()
+      snippetRequestRef.current = request.key
+      if (!linked || snippetPreviewOnlyRef.current) {
+        playSnippetPreview(request)
+        return
+      }
+      update({ snippet: { key: request.key, status: 'loading', progressMs: 0, durationMs: request.durationMs, preview: false } })
+      void (async () => {
+        try {
+          const { engine } = await prepareEngine(userId)
+          if (snippetRequestRef.current !== request.key) return
+          detachedRef.current = true
+          activeRef.current = false
+          await engine.play(request.spotifyId, request.startMs)
+          if (snippetRequestRef.current !== request.key) return
+          const entry = { ...request, engine, preview: false, timers: [], started: false }
+          snippetRef.current = entry
+          watchSnippet(entry)
+        } catch {
+          if (snippetRequestRef.current !== request.key) return
+          // Sin Premium, sin acceso, sin la app abierta, etc.: la vista previa (y las siguientes, directo).
+          snippetPreviewOnlyRef.current = true
+          playSnippetPreview(request)
+        }
+      })()
+    },
+    [userId, linked, update, prepareEngine, stopSnippet, pauseForSnippet, playSnippetPreview, watchSnippet],
+  )
+
   /**
    * Vista previa de 30 s (PLAY-01, 2026-12-12) cuando no hay Spotify: sin vincular, sin Premium o sin
    * acceso a las apps en modo desarrollo. Suena en un `<audio>` de la pestaña; los datos de la canción
@@ -261,6 +420,7 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
    */
   const startPreview = useCallback(
     (spotifyId: string, reason: PreviewReason) => {
+      stopSnippet()
       if (engineRef.current?.mode !== 'preview') {
         engineRef.current?.dispose()
         engineRef.current = createPreviewEngine(applySnapshot)
@@ -303,16 +463,25 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
           showError(error)
         })
     },
-    [applySnapshot, update, showError],
+    [applySnapshot, update, showError, stopSnippet],
   )
 
+  /**
+   * `adopt`: al volver de "Abrir en Spotify" (2026-12-12), si la app ya reproduce esa canción no se
+   * vuelve a pedir desde 0:00: Junkbox la toma desde donde va.
+   */
   const startPlayback = useCallback(
-    (spotifyId: string, force: boolean) => {
+    (spotifyId: string, force: boolean, adopt = false) => {
       if (!userId) return
+      stopSnippet()
       requestedRef.current = spotifyId
+      detachedRef.current = false
+      // Reanudar después de un fragmento: la canción vuelve a donde iba.
+      const resumeAt = resumeRef.current?.spotifyId === spotifyId ? resumeRef.current.positionMs : 0
+      resumeRef.current = null
       // Dentro del gesto del usuario: desbloquea el audio en navegadores estrictos.
       engineRef.current?.unlockAudio()
-      update({ visible: true, loading: true, notice: null, pendingSwitch: null, ended: false, positionMs: 0 })
+      update({ visible: true, loading: true, notice: null, pendingSwitch: null, ended: false, positionMs: resumeAt })
       if (!linked) {
         startPreview(spotifyId, 'unlinked')
         return
@@ -331,8 +500,18 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
               return
             }
           }
-          await engine.play(spotifyId)
-          lastPositionRef.current = 0
+          if (adopt) {
+            const current = await engine.readState().catch(() => null)
+            if (current?.track?.spotifyId === spotifyId) {
+              activeRef.current = true
+              lastPositionRef.current = current.positionMs
+              applySnapshot(current)
+              update({ loading: false })
+              return
+            }
+          }
+          await engine.play(spotifyId, resumeAt)
+          lastPositionRef.current = resumeAt
           activeRef.current = true
           if (engine.mode === 'connect') {
             // Connect no avisa: se marca como sonando y se lee el estado en cuanto la app empieza.
@@ -361,10 +540,12 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
       }
       void attempt(false)
     },
-    [userId, linked, prepareEngine, update, applySnapshot, showError, resetEngine, startPreview],
+    [userId, linked, prepareEngine, update, applySnapshot, showError, resetEngine, startPreview, stopSnippet],
   )
 
   const play = useCallback((spotifyId: string) => startPlayback(spotifyId, false), [startPlayback])
+
+  const playPreview = useCallback((spotifyId: string) => startPreview(spotifyId, 'no-app'), [startPreview])
 
   /** "Cambiar aquí": reproduce en este dispositivo aunque suene en otro. */
   const confirmSwitch = useCallback(() => {
@@ -484,7 +665,7 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     if (!pendingSpotifyId) return
     const onVisible = () => {
-      if (document.visibilityState === 'visible') startPlayback(pendingSpotifyId, true)
+      if (document.visibilityState === 'visible') startPlayback(pendingSpotifyId, true, true)
     }
     document.addEventListener('visibilitychange', onVisible)
     return () => document.removeEventListener('visibilitychange', onVisible)
@@ -500,7 +681,7 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
     const timer = window.setInterval(() => {
       const startedAt = Date.now()
       void engine.readState().then((snapshot) => {
-        if (!snapshot) return
+        if (!snapshot || detachedRef.current) return
         // Lectura anterior a una orden del usuario (o justo después): traería el estado viejo.
         if (startedAt < lastCommandRef.current + COMMAND_GRACE_MS) return
         if (engine.mode === 'sdk') {
@@ -518,6 +699,11 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
   // Al cerrar sesión (AppLayout se desmonta) o cambiar de usuario, se suelta el motor.
   useEffect(
     () => () => {
+      snippetRef.current?.timers.forEach((timer) => window.clearTimeout(timer))
+      if (snippetRef.current?.preview) snippetRef.current.engine.dispose()
+      snippetRef.current = null
+      detachedRef.current = false
+      resumeRef.current = null
       engineRef.current?.dispose()
       engineRef.current = null
       modeRef.current = null
@@ -531,8 +717,8 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
   )
 
   const value = useMemo<PlayerContextValue>(
-    () => ({ state, play, confirmSwitch, cancelSwitch, togglePlay, restart, seek, finish, setVolume, close, setExpanded }),
-    [state, play, confirmSwitch, cancelSwitch, togglePlay, restart, seek, finish, setVolume, close, setExpanded],
+    () => ({ state, play, playPreview, playSnippet, stopSnippet, confirmSwitch, cancelSwitch, togglePlay, restart, seek, finish, setVolume, close, setExpanded }),
+    [state, play, playPreview, playSnippet, stopSnippet, confirmSwitch, cancelSwitch, togglePlay, restart, seek, finish, setVolume, close, setExpanded],
   )
 
   return <PlayerContext.Provider value={value}>{children}</PlayerContext.Provider>

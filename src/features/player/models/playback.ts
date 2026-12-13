@@ -64,9 +64,15 @@ export interface PlaybackEngine {
 
 /** El navegador no puede usar el SDK (lo dice el propio SDK): se pasa a Spotify Connect. */
 export class EngineUnsupportedError extends Error {
-  constructor(message: string) {
+  /**
+   * `scopes`: Spotify rechazó el token del SDK por permisos ("Invalid token scopes", falta
+   * `user-read-email`, SPOT-02). El equipo sí tiene DRM: se pasa a Connect sin el aviso de activarlo.
+   */
+  readonly reason: 'browser' | 'scopes'
+  constructor(message: string, reason: 'browser' | 'scopes' = 'browser') {
     super(message)
     this.name = 'EngineUnsupportedError'
+    this.reason = reason
   }
 }
 

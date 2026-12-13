@@ -46,6 +46,31 @@ export interface PendingSwitch {
   deviceName: string
 }
 
+/**
+ * Fragmento de una reseña sonando de fondo (REV-03, decisión del propietario, 2026-12-12): no se
+ * muestra el MiniPlayer, solo se iluminan las barras del fragmento.
+ */
+export interface SnippetPlayback {
+  /** Quién lo pidió (la reseña o el selector de Escribir Reseña). */
+  key: string
+  /** `error`: no sonó (sin vista previa o Deezer ocupado); `message` dice por qué. */
+  status: 'loading' | 'playing' | 'error'
+  message?: string
+  /** Desde el inicio del fragmento. */
+  progressMs: number
+  durationMs: number
+  /** Suena la vista previa de Deezer, no el tramo exacto (sin Spotify Premium). */
+  preview: boolean
+}
+
+/** Pedido de un fragmento. */
+export interface SnippetRequest {
+  key: string
+  spotifyId: string
+  startMs: number
+  durationMs: number
+}
+
 export interface PlayerState {
   /** El MiniPlayer está a la vista (se oculta con la X). */
   visible: boolean
@@ -71,6 +96,7 @@ export interface PlayerState {
   supportsVolume: boolean
   /** Vista previa de 30 s (PLAY-01): por qué no suena completa (sin vincular, sin Premium, sin acceso). */
   previewMessage: string | null
+  snippet: SnippetPlayback | null
 }
 
 export const INITIAL_PLAYER_STATE: PlayerState = {
@@ -89,6 +115,7 @@ export const INITIAL_PLAYER_STATE: PlayerState = {
   deviceName: null,
   supportsVolume: true,
   previewMessage: null,
+  snippet: null,
 }
 
 /** "m:ss" para los tiempos del MiniPlayer (Figma: "0:58", "3:24"). */

@@ -6,7 +6,7 @@ Registro, por módulo del frontend, de los cambios, aclaraciones o capacidades q
 
 > **El backend es de solo lectura para el frontend.** Ningún cambio de esta lista lo hace el equipo de frontend. Cada solicitud se entrega a quien desarrolla el backend para que la apruebe e implemente (CLAUDE.md §2 y §11).
 
-**Última revisión:** 2026-12-12 (backend hasta el commit `fa89be4`, REV-03: fragmento de la reseña). El backend registra sus respuestas a estas solicitudes en `Backend/junkbox-backend/docs/solicitudes.md`.
+**Última revisión:** 2026-12-12 (backend hasta el commit `9c09cd1`, SPOT-02: permiso user-read-email). El backend registra sus respuestas a estas solicitudes en `Backend/junkbox-backend/docs/solicitudes.md`.
 
 **Fuentes consultadas (solo lectura):**
 - `Backend/junkbox-backend/internal/adapters/primary/http/router.go`: rutas y CORS.
@@ -180,16 +180,6 @@ SEARCH-01 a SEARCH-04 se resolvieron en el backend (2026-11-17). Desde el 2026-1
 
 **Plan de reproducción (decisión del propietario, 2026-11-19):** escritorio con el Web Playback SDK; teléfonos y tabletas con Spotify Connect (la app de Spotify) y el MiniPlayer de Junkbox; sin vincular, vista previa de 30 s (PLAY-01); fragmento de 5 a 30 s en las reseñas (REV-03). Ver `FrontEnd/implementacion.md` §11.3.
 
-### REV-03 · Fragmento de la reseña
-- **Estado:** Pendiente · **Responsable:** Backend · **Bloqueante:** no (bloquea la fase 3 del reproductor).
-- **Qué pasa:** Escribir Reseña tiene en Figma el `AudioSnippetPicker` ("Elige tus 30 segundos", nodo `14296:6217`) y la ReviewCard el `SnippetPlayer` ("Fragmento · 30 s", `14296:7133`). El propietario decidió (2026-11-19) que el autor elija inicio y duración, de 5 a 30 s. Las reseñas no tienen dónde guardarlo.
-- **Qué se pide:**
-  - Campos opcionales `snippet_start_ms` y `snippet_duration_ms` en `POST /reviews` y `PUT /reviews/{id}`, y en `Review` (en todas las respuestas, también el feed). `null` si la reseña no tiene fragmento.
-  - Validación: solo para `target_type = song`; `snippet_duration_ms` entre 5000 y 30000; `snippet_start_ms >= 0`; `snippet_start_ms + snippet_duration_ms <= duration_ms` de la canción; los dos juntos o ninguno.
-  - Errores: `400` con mensaje en español (por ejemplo "el fragmento debe durar entre 5 y 30 segundos").
-- **Alternativa en el frontend:** las tarjetas no muestran fragmento.
-- **Impacto en el frontend:** con cuenta vinculada y Premium suena el fragmento exacto (SDK o Connect con `position_ms`); sin ella, la vista previa fija de PLAY-01.
-
 ---
 
 ## 7. Módulo: Fichas (Canción, Álbum, Artista) y Calificaciones
@@ -310,3 +300,5 @@ Decisión del propietario (2026-11-15): **mi perfil** (`/perfil`) sin bio. Despu
 | 2026-12-12 | Revisión del backend (commits `1b601ab` a `75ce9b3`). **Resueltas y retiradas:**<br>- **USER-05:** "Eliminar cuenta" activado (`ACCOUNT_DELETION_AVAILABLE = true`); el `403` y el `429` se muestran en la ventana y los comentarios eliminados aceptan `author: null`.<br>- **USER-06:** "Elegir imagen del dispositivo" con editor de recorte propio (arrastrar y zoom) que envía `x`, `y` y `size`; se conserva la opción del enlace.<br>- **PROF-01:** "Mis Reseñas" y la pestaña Reseñas de otros perfiles listan con `GET /users/{id}/reviews` y scroll infinito.<br>También se atendieron AUTH-07 (Iniciar sesión muestra el `429` y deshabilita el botón hasta `Retry-After`) y PREF-02 (`tz` del navegador en `GET /home` y `GET /users/suggestions`), que estaban en `Solicitudes_Pendientes_Backend.md`. **Pendiente del despliegue:** `PUBLIC_BASE_URL` y `TRUSTED_PROXIES` en Render. |
 | 2026-12-12 | Revisión del backend (commits `e0a66aa` y `51a3831`). **Resueltas y retiradas:**<br>- **PROF-02:** "Historial de Calificaciones" (mi perfil) y "Calificaciones" (otros perfiles) listan con `GET /users/{id}/ratings`, del último cambio de puntaje al más antiguo, con el RatingRecord de Figma.<br>- **PROF-03:** Calificaciones en ProfileStats, el encabezado "N calificaciones" y "Una vida en canciones" (media y cinco estrellas) salen de `ratings_count`, `average_score` y `five_star_count` de `GET /users/{id}`.<br>Traen las migraciones `027_ratings_history` y `028_user_rating_stats`, que deben aplicarse en el despliegue. |
 | 2026-12-12 | Revisión del backend (commit `becff4c`). **Resuelta y retirada: PLAY-01.** Sin Spotify (sin vincular, sin Premium o sin acceso de modo desarrollo) el MiniPlayer reproduce la vista previa de 30 s en un `<audio>` con `GET /music/tracks/{id}/preview` y el aviso "Requieres vincular tu cuenta para escuchar la canción completa"; sin vista previa avisa. Trae la migración 029 (`track_previews`). REV-03 (`fa89be4`, migración 030) queda para la siguiente parte. |
+| 2026-12-12 | Revisión del backend (commits `012eba4` y `9c09cd1`). **Resuelta y retirada: SPOT-02** (`user-read-email` en los permisos; cada usuario vuelve a vincular tras el deploy). DEPLOY-01 (`PORT`) y DEPLOY-02 (`TRUSTED_PROXY_HOPS`) no afectan al frontend. |
+| 2026-12-12 | **Resuelta y retirada: REV-03** (commit `fa89be4`, migración 030). Escribir Reseña elige el fragmento (5 a 30 s, opcional, solo canciones) y lo envía en `POST`/`PUT /reviews`; las tarjetas lo reproducen de fondo con `snippet_start_ms` y `snippet_duration_ms`. |

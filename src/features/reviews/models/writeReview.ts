@@ -1,3 +1,4 @@
+import type { ReviewSnippet } from './snippet'
 import type { ReviewTarget, ReviewTargetType } from './review.types'
 
 /** Ruta de Escribir Reseña. El objetivo va en `?tipo=song|album|artist&id=…` (opcional). */
@@ -60,6 +61,8 @@ export interface WriteReviewValues {
   /** 0 = sin calificar todavía. */
   score: number
   content: string
+  /** Fragmento elegido (REV-03, solo canciones); null = sin fragmento. Se guarda con el texto. */
+  snippet: ReviewSnippet | null
 }
 
 export type WriteReviewErrors = Partial<Record<'score' | 'content', string>>
