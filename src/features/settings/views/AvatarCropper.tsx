@@ -1,6 +1,6 @@
 import { useId } from 'react'
 import { useAvatarCrop } from '../controllers/useAvatarCrop'
-import { CROP_MAX_ZOOM, CROP_VIEWPORT, displayScale, type AvatarCrop } from '../models/avatarCrop'
+import { CROP_CIRCLE, CROP_MAX_ZOOM, CROP_VIEWPORT, displayScale, type AvatarCrop } from '../models/avatarCrop'
 import { SMALL_BUTTON } from './SettingsSections'
 
 interface AvatarCropperProps {
@@ -14,8 +14,8 @@ interface AvatarCropperProps {
 /**
  * Editor de recorte de la foto de perfil (USER-06; diseño propio aprobado por el propietario,
  * 2026-12-12, porque Figma solo dibuja "Cambiar foto"). Recuadro de 240 px con borde `line` y
- * radio 8; fuera del círculo la imagen se oscurece para mostrar cómo quedará el avatar. Se usa con
- * `key` por archivo.
+ * radio 8 y un círculo centrado de 180 px; fuera del círculo la imagen se oscurece para mostrar
+ * cómo quedará el avatar. Se usa con `key` por archivo.
  */
 export function AvatarCropper({ file, saving, onUpload, onBack }: AvatarCropperProps) {
   const crop = useAvatarCrop(file)
@@ -63,7 +63,11 @@ export function AvatarCropper({ file, saving, onUpload, onBack }: AvatarCropperP
           <span className="absolute inset-0 flex items-center justify-center text-xs text-fg-muted">Cargando imagen…</span>
         )}
         {/* Máscara: oscurece lo que queda fuera del círculo del avatar. */}
-        <span aria-hidden="true" className="pointer-events-none absolute inset-0 rounded-full shadow-[0_0_0_9999px_rgb(0_0_0/0.5)]" />
+        <span
+          aria-hidden="true"
+          style={{ width: CROP_CIRCLE, height: CROP_CIRCLE }}
+          className="pointer-events-none absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 rounded-full shadow-[0_0_0_9999px_rgb(0_0_0/0.5)]"
+        />
       </div>
 
       <label className="flex items-center gap-3 text-xs leading-[1.4] text-fg-muted">

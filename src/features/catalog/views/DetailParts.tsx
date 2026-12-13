@@ -312,7 +312,7 @@ export function CommunityRating({
           <StarRating value={mine} size="sm" />
           {editTo && (
             <Link to={editTo} className="rounded text-xs text-link underline focus-visible:outline-2 focus-visible:outline-fg">
-              Cambiar
+              Cambiar calificación o reseña
             </Link>
           )}
         </p>

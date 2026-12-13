@@ -35,3 +35,19 @@ export function formatRelativeTime(iso: string, now: number = Date.now()): strin
   }
   return 'hace un momento'
 }
+
+/**
+ * Fecha de una calificación como en Figma (RatingRecord): "Hoy · 9:31", "Ayer · 21:08" o, antes,
+ * "22 oct 2026". En la zona del navegador.
+ */
+export function formatRecordDate(iso: string, now: Date = new Date()): string {
+  const date = new Date(iso)
+  if (Number.isNaN(date.getTime())) return ''
+  const startOfDay = (d: Date) => new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime()
+  const days = Math.round((startOfDay(now) - startOfDay(date)) / 86_400_000)
+  const time = `${date.getHours()}:${String(date.getMinutes()).padStart(2, '0')}`
+  if (days === 0) return `Hoy · ${time}`
+  if (days === 1) return `Ayer · ${time}`
+  const month = date.toLocaleDateString('es-MX', { month: 'short' }).replace('.', '')
+  return `${date.getDate()} ${month} ${date.getFullYear()}`
+}

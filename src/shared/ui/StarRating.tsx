@@ -2,8 +2,11 @@ import type { CSSProperties } from 'react'
 import starRatingIcon from '../../assets/icons/star-rating.svg'
 import { formatRating } from '../utils/formatRating'
 
-/** Tamaños de Figma: Rating-06 (76×12), Rating-04 (96×16) y Rating-05 del MusicHero (106×18). */
-const SIZES = { sm: [76, 12], md: [96, 16], lg: [106, 18] } as const
+/**
+ * Tamaños de Figma: Rating-06 (76×12), Rating del RatingRecord (86×14), Rating-04 (96×16) y
+ * Rating-05 del MusicHero (106×18).
+ */
+const SIZES = { sm: [76, 12], record: [86, 14], md: [96, 16], lg: [106, 18] } as const
 
 interface StarRatingProps {
   /** Promedio de 0 a 5. */

@@ -158,7 +158,13 @@ export function ProfilePage() {
         {tab === 'saved' && isOwn && user ? (
           <SavedTab userId={user.id} />
         ) : tab === 'ratings' ? (
-          <RatingsTab name={name} summary={summary} own={isOwn} />
+          <RatingsTab
+            userId={isOwn ? (user?.id ?? null) : (other?.id ?? null)}
+            name={name}
+            summary={summary}
+            count={stats.ratings}
+            own={isOwn}
+          />
         ) : (
           <ReviewsTab userId={isOwn ? (user?.id ?? null) : (other?.id ?? null)} memberSince={isOwn ? (user ? memberSince(user.created_at) : null) : other ? memberSince(other.created_at) : null} own={isOwn} />
         )}

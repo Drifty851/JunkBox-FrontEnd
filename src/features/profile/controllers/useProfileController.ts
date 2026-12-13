@@ -6,7 +6,7 @@ import type { PublicProfile } from '../../social/models/social.types'
 import { socialService } from '../../social/services/socialService'
 import { PROFILE_TAB_PARAM, tabFromParam, type ProfileStats, type ProfileTab, type RatingSummaryStats } from '../models/profile'
 
-/** Sin endpoint para el resumen de calificaciones (PROF-03): plantilla con "—". */
+/** Mientras carga el perfil, el resumen de calificaciones muestra "—". */
 const EMPTY_SUMMARY: RatingSummaryStats = { average: null, fiveStars: null }
 
 const loadProfile = (username: string, signal: AbortSignal) => socialService.getProfile(username, signal)
@@ -36,7 +36,7 @@ export function useProfileController() {
 
   const stats: ProfileStats = {
     reviews: data?.reviews_count ?? null,
-    ratings: null,
+    ratings: data?.ratings_count ?? null,
     followers: data ? Math.max(0, data.followers_count + followDelta) : null,
     following: data?.following_count ?? null,
   }
@@ -57,6 +57,7 @@ export function useProfileController() {
     retryProfile,
     follow,
     stats,
-    summary: EMPTY_SUMMARY,
+    /** "Una vida en canciones" con las estadísticas del perfil (PROF-03). */
+    summary: data ? { average: data.average_score, fiveStars: data.five_star_count } : EMPTY_SUMMARY,
   }
 }

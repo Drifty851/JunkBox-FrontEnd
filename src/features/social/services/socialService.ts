@@ -11,6 +11,7 @@ import type {
   PublicProfile,
   ReviewComment,
   SavedReviewsPage,
+  UserRatingsPage,
   UserReviewsPage,
   SaveResult,
   UserSearchPage,
@@ -85,6 +86,11 @@ export const socialService = {
   /** Una página de las reseñas de un usuario (PROF-01). Sin `cursor`, la primera. */
   getUserReviewsPage(userId: string, cursor: string | null, signal?: AbortSignal): Promise<UserReviewsPage> {
     return call((token) => socialApi.getUserReviews(userId, { limit: FEED_PAGE_SIZE, cursor }, token, signal))
+  },
+
+  /** Una página del historial de calificaciones de un usuario (PROF-02). Sin `cursor`, la primera. */
+  getUserRatingsPage(userId: string, cursor: string | null, signal?: AbortSignal): Promise<UserRatingsPage> {
+    return call((token) => socialApi.getUserRatings(userId, { limit: FEED_PAGE_SIZE, cursor }, token, signal))
   },
 
   /** Una página de comentarios principales de una reseña o de respuestas de un comentario. */

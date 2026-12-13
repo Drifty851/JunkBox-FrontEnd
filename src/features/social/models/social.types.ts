@@ -1,4 +1,4 @@
-import type { Review, ReviewAuthor } from '../../reviews/models/review.types'
+import type { Review, ReviewAuthor, ReviewTarget, ReviewTargetType } from '../../reviews/models/review.types'
 
 /**
  * Contrato del módulo social del backend (commits b2968e8 y 7523d54, HOME-04 y HOME-05).
@@ -45,13 +45,23 @@ export interface SuggestionPage {
 }
 
 /** Perfil público (GET /users/{id} y respuesta de POST/DELETE /users/{id}/follow). */
-export interface PublicProfile extends ReviewAuthor {
+/** Estadísticas de calificaciones (PROF-03). `average_score` con 2 decimales, o null sin votos. */
+export interface RatingStats {
+  ratings_count: number
+  average_score: number | null
+  /** Votos de exactamente 5 estrellas. */
+  five_star_count: number
+}
+
+export interface PublicProfile extends ReviewAuthor, RatingStats {
   created_at: string
   followers_count: number
   following_count: number
   reviews_count: number
   followed_by_me: boolean
   is_me: boolean
+  /** Desglose por tipo; las tres claves llegan siempre (PROF-03). */
+  ratings_by_type: Record<ReviewTargetType, RatingStats>
 }
 
 /** POST/DELETE /reviews/{id}/like → 200. */
@@ -90,6 +100,28 @@ export interface UserReviewsPage {
   total: number
   next_cursor: string | null
   reviews: Review[]
+}
+
+/** Calificación del historial de un perfil (PROF-02), con el resumen de lo calificado. */
+export interface UserRating {
+  id: string
+  score: number
+  created_at: string
+  /** Último cambio de puntaje: ordena el historial. */
+  updated_at: string
+  /** Reseña del mismo usuario sobre lo calificado, o null. */
+  review_id: string | null
+  target: ReviewTarget
+}
+
+/** GET /users/{id}/ratings → 200 (PROF-02): del último cambio de puntaje al más antiguo, con cursor. */
+export interface UserRatingsPage {
+  user_id: string
+  target_type: string | null
+  limit: number
+  total: number
+  next_cursor: string | null
+  ratings: UserRating[]
 }
 
 /** Seguidores o seguidos. */

@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react'
 import type { CursorListController } from '../../../shared/hooks/useCursorList'
 import { useInfiniteScroll } from '../../../shared/hooks/useInfiniteScroll'
 import { FormAlert } from '../../../shared/ui/FormAlert'
@@ -12,18 +13,20 @@ function Skeleton() {
   return <div aria-hidden="true" className="h-56 w-full rounded-lg bg-surface-input-disabled motion-safe:animate-pulse" />
 }
 
-interface ProfileReviewListProps {
-  list: CursorListController<Review>
+interface ProfileCursorListProps<T> {
+  list: CursorListController<T>
   /** Texto para lectores de pantalla mientras carga la primera página. */
   loadingLabel: string
   emptyMessage: string
+  /** Pinta los elementos cargados. */
+  renderItems: (items: T[]) => ReactNode
 }
 
 /**
- * Lista de reseñas del perfil (Mis Reseñas y Guardadas): la misma ReviewCard y el scroll infinito
- * del feed de Inicio, con sus estados de carga, error, vacío y "Reintentar".
+ * Lista paginada del perfil (reseñas, guardadas e historial de calificaciones): scroll infinito
+ * con los estados de carga, error, vacío y "Reintentar".
  */
-export function ProfileReviewList({ list, loadingLabel, emptyMessage }: ProfileReviewListProps) {
+export function ProfileCursorList<T>({ list, loadingLabel, emptyMessage, renderItems }: ProfileCursorListProps<T>) {
   const { state, loadMore, retry } = list
   const canLoadMore = state.status === 'ready' && state.hasMore && !state.loadingMore && state.moreError === null
   const sentinelRef = useInfiniteScroll(loadMore, canLoadMore)
@@ -50,12 +53,10 @@ export function ProfileReviewList({ list, loadingLabel, emptyMessage }: ProfileR
 
   return (
     <>
-      {state.items.map((review) => (
-        <SocialReviewCard key={review.id} review={review} music={reviewedMusicFromSummary(review.target)} />
-      ))}
+      {renderItems(state.items)}
       {state.loadingMore && (
         <>
-          <p className="sr-only">Cargando más reseñas…</p>
+          <p className="sr-only">Cargando más…</p>
           <Skeleton />
         </>
       )}
@@ -69,5 +70,19 @@ export function ProfileReviewList({ list, loadingLabel, emptyMessage }: ProfileR
       )}
       {state.hasMore && <div ref={sentinelRef} aria-hidden="true" className="h-px w-full" />}
     </>
+  )
+}
+
+/** Reseñas del perfil (Mis Reseñas y Guardadas) con la misma ReviewCard del feed de Inicio. */
+export function ProfileReviewList({ list, loadingLabel, emptyMessage }: Omit<ProfileCursorListProps<Review>, 'renderItems'>) {
+  return (
+    <ProfileCursorList
+      list={list}
+      loadingLabel={loadingLabel}
+      emptyMessage={emptyMessage}
+      renderItems={(reviews) =>
+        reviews.map((review) => <SocialReviewCard key={review.id} review={review} music={reviewedMusicFromSummary(review.target)} />)
+      }
+    />
   )
 }

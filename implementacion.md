@@ -410,7 +410,7 @@ El backend (commit `1b601ab`) responde `429 { "error": "demasiados intentos; int
 
 - `ApiError` (`shared/api/httpClient.ts`) guarda `retryAfterSeconds` (la cabecera en segundos, o `null`). Es un campo opcional: el resto del código no cambia.
 - `useLoginController` muestra el mensaje del backend en el `FormAlert` y bloquea el envío hasta que pasa el plazo (sin `Retry-After`, 1 minuto). Al terminar, el aviso desaparece y el botón vuelve a habilitarse. `LoginPage` pasa `disabled={locked}` al `PrimaryButton` (estado Disabled de Figma).
-- **Despliegue:** el backend necesita `TRUSTED_PROXIES` para ver la IP real del usuario. Con Vercel y Render delante, sin ese valor todos cuentan como la misma IP y 20 fallos entre todos bloquean el inicio de sesión del sitio.
+- **Despliegue (Render, 2026-12-12):** delante del backend están Vercel (reenvío de `vercel.json`), Cloudflare y un proxy local de Render. Sin `TRUSTED_PROXIES` todo llegaba como `::1` (una sola IP para todos: 20 fallos bloqueaban el sitio). Con `TRUSTED_PROXIES=127.0.0.1,::1,10.0.0.0/8`, cada intento llega con una IP distinta de Cloudflare, así que los límites de 5 (cuenta e IP) y 20 (IP) no se acumulan; protege el tope de 50 intentos por cuenta cada 15 minutos. Decisión del propietario: se deja así y se revisa al pasar a Heroku. Llamar al backend directo en lugar de por Vercel requeriría que el backend exponga `Retry-After` en CORS (`ExposedHeaders`).
 
 ---
 
@@ -1304,7 +1304,7 @@ Backend: commits `e63188f` (PREF-02), `201e146` (USER-05) y `e0c3914` (USER-06).
 
 | Pieza | Responsabilidad |
 |---|---|
-| `models/avatarCrop.ts` | Validación del archivo (JPEG, PNG o WebP; 5 MB) y cálculo del recorte: recuadro de 240 px, zoom de 1 a 4, la imagen siempre cubre el recuadro; recorte en píxeles de la imagen original. |
+| `models/avatarCrop.ts` | Validación del archivo (JPEG, PNG o WebP; 5 MB) y cálculo del recorte: recuadro de 240 px con un círculo de 180 px (margen para ver la imagen más alejada), zoom de 1 a 4, la imagen siempre cubre el círculo; el recorte es el cuadrado del círculo, en píxeles de la imagen original. |
 | `controllers/useAvatarCrop.ts` | Carga el archivo en una URL local, arrastre con puntero (ratón o dedo), flechas para mover y + / - para el zoom. |
 | `views/AvatarCropper.tsx` | Recuadro con máscara circular, control de zoom, "Usar esta foto" y "Elegir otra". Se monta con `key` por archivo. |
 | `useProfilePhoto` / `ProfilePhoto` | "Elegir imagen del dispositivo" abre el selector; debajo sigue la opción de pegar un enlace. |
@@ -1677,7 +1677,17 @@ Backend: commit `75ce9b3`. `GET /users/{id}/reviews?limit=&cursor=` → `{ user_
 
 - "Mis Reseñas" y la pestaña "Reseñas" de otros perfiles usan `useUserReviews(userId)` (`useCursorList`) con el UUID del perfil abierto.
 - La lista de reseñas de Guardadas pasa a `ProfileReviewList`, que comparten las dos pestañas: misma `SocialReviewCard`, scroll infinito y estados de carga, error, vacío y "Reintentar".
-- Lista única, sin sub-pestañas por tipo (decisión del propietario: como Figma). "Suena mucho por aquí" sigue en plantilla (PROF-04), igual que las calificaciones (PROF-02, PROF-03).
+- Lista única, sin sub-pestañas por tipo (decisión del propietario: como Figma). "Suena mucho por aquí" sigue en plantilla (PROF-04).
+
+### 12.10 Historial de calificaciones y estadísticas (PROF-02 y PROF-03, 2026-12-12)
+
+Backend: commits `e0a66aa` y `51a3831` (migraciones `027_ratings_history` y `028_user_rating_stats`).
+
+- `GET /users/{id}/ratings?limit=&cursor=` → `{ user_id, target_type, limit, total, next_cursor, ratings: [{ id, score, created_at, updated_at, review_id, target }] }`, ordenado por `updated_at`. Tipos `UserRating` y `UserRatingsPage` en `social.types.ts`; `socialService.getUserRatingsPage`; controlador `useUserRatings(userId)` con `useCursorList`.
+- `RatingRecord.tsx` sigue el componente de Figma (`14296:8719`): portada de 48, título, "Artista · Tipo", StarRating de 86×14 (tamaño nuevo `record`) y la fecha con `formatRecordDate` ("Hoy · 9:31", "Ayer · 21:08", "22 oct 2026"). La fila abre la ficha de lo calificado; sin resumen se muestra "No disponible" sin enlace.
+- `ProfileReviewList.tsx` se generaliza en `ProfileCursorList<T>` (estados de carga, error, vacío, "Reintentar" y scroll infinito) para reseñas, guardadas e historial. `PendingList` se elimina.
+- `GET /users/{id}` suma `ratings_count`, `average_score | null`, `five_star_count` y `ratings_by_type`. `useProfileController` llena Calificaciones en ProfileStats y "Una vida en canciones"; el encabezado del historial es "N calificaciones", como en Figma. "Más recientes" de Figma no se implementa: el backend solo ordena por fecha.
+- **Editar desde las listas (decisión del propietario, 2026-12-12; no está en Figma):** en las reseñas propias, la ReviewCard muestra "Editar reseña" en el lugar del botón Seguir (Inicio, fichas, perfil, guardadas y Reseña Completa). En mi historial, cada fila lleva "Cambiar calificación" o, si tiene reseña (`review_id`), "Cambiar calificación o reseña". Los dos llevan a Escribir Reseña con `writeReviewPathFor(target)` (ID de Spotify en las canciones, como las fichas).
 
 ## 13. Verificación
 
@@ -1764,3 +1774,5 @@ Además: probar las rutas del módulo con el backend en marcha (`pnpm dev`), rev
 | 2026-12-09 | Spotify (SPOT-01): la vinculación pasa al backend (`GET/DELETE /spotify/link`, `GET /spotify/token`, `user.spotify`). Se quitan el PKCE del navegador, `spotifyTokenVault`, `SpotifyCallbackPage`, la ruta `/spotify/callback` y `VITE_SPOTIFY_CLIENT_ID`. Configuración muestra el resultado de la vuelta (`?spotify=`, `?reason=`) en la nota de la tarjeta; cerrar sesión ya no desvincula (§11.1). |
 | 2026-12-10 | Solicitudes resueltas en el backend (commits `6e49b7c` a `2b31b2a`):<br>- **REV-02:** `reviewsService.findMyReview` usa `GET /reviews/my`; tras un `409`, `saveReview` edita con el `review_id` del cuerpo. `ApiError` guarda ahora el cuerpo del error (`body`).<br>- **RATE-01:** `CommunityRating` vuelve a mostrar las 5 barras de Figma (14244:51461) con `ratings.distribution`; `catalog/models/ratingBands.ts` agrupa las medias estrellas hacia abajo (0.5 cuenta en la de 1).<br>- **ART-01:** la ficha del artista toma `releases_count` y `tracks_count` del detalle.<br>- **CAT-01:** `useDiscographySync` consulta el detalle cada 6 s mientras `discography.status` sea `syncing` (como máximo 20 veces) y recarga la discografía al terminar.<br>- **REV-01:** bookmark de Figma en la ReviewCard (`save`, `useSave`; guardada, en `accent`) y pestaña "Guardadas" en mi perfil (`?tab=guardadas`; no está en Figma; desplazable en móvil).<br>- **LANDING-01:** cerrada; la lista fija es definitiva.<br>- **Configuración:** se quita "Perfil público" y se añade Ayuda (`?seccion=ayuda`) con preguntas frecuentes, legales y Acerca de Junkbox. |
 | 2026-12-12 | Solicitudes resueltas en el backend (commits `1b601ab` a `75ce9b3`): AUTH-07 (§3.11), USER-05, USER-06 con editor de recorte propio y PREF-02 (§10.8), y PROF-01 (§12.9). `ApiError` lleva `retryAfterSeconds` y `request` admite `FormData`. El grafo de graphify deja de subirse al repositorio (`graphify-out/` en `.gitignore`). |
+| 2026-12-12 | PROF-02 y PROF-03 (§12.10): historial de calificaciones con RatingRecord, estadísticas de calificaciones en el perfil y enlaces "Editar reseña" / "Cambiar calificación" en lo propio. |
+| 2026-12-12 | Ajustes tras probar en el sitio: el editor de la foto muestra un círculo de 180 px con margen dentro del recuadro de 240 px (§10.8), y en las fichas el enlace junto a "Tu calificación" dice "Cambiar calificación o reseña". |

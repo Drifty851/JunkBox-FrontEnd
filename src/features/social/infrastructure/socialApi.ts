@@ -9,6 +9,7 @@ import type {
   PublicProfile,
   ReviewComment,
   SavedReviewsPage,
+  UserRatingsPage,
   UserReviewsPage,
   SaveResult,
   SuggestionPage,
@@ -102,6 +103,19 @@ export const socialApi = {
     const search = query.toString()
     const path = `/users/${encodeURIComponent(userId)}/reviews`
     return request<UserReviewsPage>(search ? `${path}?${search}` : path, { accessToken, signal })
+  },
+
+  /**
+   * GET /users/{id}/ratings?limit=&cursor= → 200 UserRatingsPage (PROF-02). `{id}` es UUID o
+   * username. 400 limit o cursor inválido · 401 · 404 si el usuario no existe.
+   */
+  getUserRatings(userId: string, params: { limit?: number; cursor?: string | null }, accessToken: string, signal?: AbortSignal): Promise<UserRatingsPage> {
+    const query = new URLSearchParams()
+    if (params.limit !== undefined) query.set('limit', String(params.limit))
+    if (params.cursor) query.set('cursor', params.cursor)
+    const search = query.toString()
+    const path = `/users/${encodeURIComponent(userId)}/ratings`
+    return request<UserRatingsPage>(search ? `${path}?${search}` : path, { accessToken, signal })
   },
 
   /**

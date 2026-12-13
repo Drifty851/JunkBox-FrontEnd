@@ -1,3 +1,4 @@
+import { writeReviewPathFor } from '../../reviews/models/writeReview'
 import { ReviewCard } from '../../../shared/ui/ReviewCard'
 import { defaultAvatarUrl } from '../../../shared/utils/defaultAvatar'
 import { formatRelativeTime } from '../../../shared/utils/formatTime'
@@ -56,6 +57,7 @@ export function SocialReviewCard({ review, music, full = false }: SocialReviewCa
         content: review.content,
         likes: like.count,
         comments: review.comments_count,
+        editHref: own ? (writeReviewPathFor(review.target) ?? undefined) : undefined,
       }}
       follow={own ? undefined : { following: follow.following, pending: follow.pending, onToggle: follow.toggle }}
       like={{ liked: like.liked, count: like.count, pending: like.pending, onToggle: like.toggle }}

@@ -3,9 +3,11 @@
  * cálculo del recorte cuadrado del editor (diseño propio aprobado por el propietario, 2026-12-12;
  * Figma solo dibuja "Cambiar foto").
  *
- * El editor muestra la imagen dentro de un recuadro de CROP_VIEWPORT px; la imagen se puede mover
- * y ampliar, y siempre cubre el recuadro. El recorte se envía en píxeles de la imagen original
- * (`x`, `y`, `size`), que es lo que espera POST /users/me/avatar.
+ * El editor muestra la imagen dentro de un recuadro de CROP_VIEWPORT px con un círculo centrado de
+ * CROP_CIRCLE px (decisión del propietario, 2026-12-12: con margen alrededor la imagen se ve más
+ * alejada). La imagen se puede mover y ampliar y siempre cubre el círculo; lo que queda fuera se
+ * oscurece. El recorte es el cuadrado del círculo, en píxeles de la imagen original (`x`, `y`,
+ * `size`), que es lo que espera POST /users/me/avatar.
  */
 
 /** Límite del backend: 5 MB. */
@@ -15,6 +17,10 @@ const AVATAR_TYPES = ['image/jpeg', 'image/png', 'image/webp']
 export const AVATAR_ACCEPT = AVATAR_TYPES.join(',')
 /** Lado del recuadro del editor, en px de pantalla. */
 export const CROP_VIEWPORT = 240
+/** Diámetro del círculo del avatar dentro del recuadro. */
+export const CROP_CIRCLE = 180
+/** Margen entre el recuadro y el círculo, a cada lado. */
+const CROP_MARGIN = (CROP_VIEWPORT - CROP_CIRCLE) / 2
 export const CROP_MAX_ZOOM = 4
 
 /** Recorte en píxeles de la imagen original. */
@@ -47,25 +53,25 @@ export function validateAvatarFile(file: File): string | undefined {
   return undefined
 }
 
-/** Escala (px de pantalla por px de imagen) con la que la imagen cubre el recuadro. */
+/** Escala (px de pantalla por px de imagen) con la que la imagen cubre el círculo. */
 function coverScale(image: ImageSize): number {
-  return CROP_VIEWPORT / Math.min(image.width, image.height)
+  return CROP_CIRCLE / Math.min(image.width, image.height)
 }
 
 export function displayScale(view: CropView, image: ImageSize): number {
   return coverScale(image) * view.zoom
 }
 
-/** Mantiene el zoom en su rango y la imagen cubriendo todo el recuadro. */
+/** Mantiene el zoom en su rango y la imagen cubriendo todo el círculo. */
 export function clampView(view: CropView, image: ImageSize): CropView {
   const zoom = Math.min(CROP_MAX_ZOOM, Math.max(1, view.zoom))
   const scale = coverScale(image) * zoom
-  const minX = CROP_VIEWPORT - image.width * scale
-  const minY = CROP_VIEWPORT - image.height * scale
+  const minX = CROP_MARGIN + CROP_CIRCLE - image.width * scale
+  const minY = CROP_MARGIN + CROP_CIRCLE - image.height * scale
   return {
     zoom,
-    offsetX: Math.min(0, Math.max(minX, view.offsetX)),
-    offsetY: Math.min(0, Math.max(minY, view.offsetY)),
+    offsetX: Math.min(CROP_MARGIN, Math.max(minX, view.offsetX)),
+    offsetY: Math.min(CROP_MARGIN, Math.max(minY, view.offsetY)),
   }
 }
 
@@ -85,11 +91,11 @@ export function zoomView(view: CropView, nextZoom: number, image: ImageSize): Cr
   return clampView({ zoom, offsetX: CROP_VIEWPORT / 2 - centerX * next, offsetY: CROP_VIEWPORT / 2 - centerY * next }, image)
 }
 
-/** Recorte en píxeles enteros de la imagen original, siempre dentro de sus bordes. */
+/** Recorte (el cuadrado del círculo) en píxeles enteros de la imagen original, dentro de sus bordes. */
 export function cropFromView(view: CropView, image: ImageSize): AvatarCrop {
   const scale = displayScale(view, image)
-  const size = Math.max(1, Math.min(image.width, image.height, Math.round(CROP_VIEWPORT / scale)))
-  const x = Math.min(image.width - size, Math.max(0, Math.round(-view.offsetX / scale)))
-  const y = Math.min(image.height - size, Math.max(0, Math.round(-view.offsetY / scale)))
+  const size = Math.max(1, Math.min(image.width, image.height, Math.round(CROP_CIRCLE / scale)))
+  const x = Math.min(image.width - size, Math.max(0, Math.round((CROP_MARGIN - view.offsetX) / scale)))
+  const y = Math.min(image.height - size, Math.max(0, Math.round((CROP_MARGIN - view.offsetY) / scale)))
   return { x, y, size }
 }

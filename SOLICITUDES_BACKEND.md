@@ -6,7 +6,7 @@ Registro, por módulo del frontend, de los cambios, aclaraciones o capacidades q
 
 > **El backend es de solo lectura para el frontend.** Ningún cambio de esta lista lo hace el equipo de frontend. Cada solicitud se entrega a quien desarrolla el backend para que la apruebe e implemente (CLAUDE.md §2 y §11).
 
-**Última revisión:** 2026-12-12 (backend hasta el commit `75ce9b3`, "feat: Atender solicitud PROF-01: Implementar endpoint para listar las reseñas de un usuario."). El backend registra sus respuestas a estas solicitudes en `Backend/junkbox-backend/docs/solicitudes.md`.
+**Última revisión:** 2026-12-12 (backend hasta el commit `51a3831`, PROF-03: estadísticas de calificaciones en el perfil). El backend registra sus respuestas a estas solicitudes en `Backend/junkbox-backend/docs/solicitudes.md`.
 
 **Fuentes consultadas (solo lectura):**
 - `Backend/junkbox-backend/internal/adapters/primary/http/router.go`: rutas y CORS.
@@ -34,7 +34,7 @@ Registro, por módulo del frontend, de los cambios, aclaraciones o capacidades q
 - [6. Módulo: Spotify y Reproductor](#6-módulo-spotify-y-reproductor)
 - [7. Módulo: Fichas (Canción, Álbum, Artista) y Calificaciones](#7-módulo-fichas-canción-álbum-artista-y-calificaciones)
 - [8. Módulo: Landing (sin sesión)](#8-módulo-landing-sin-sesión)
-- [9. Módulo: Perfil](#9-módulo-perfil) (PROF-01 a PROF-04)
+- [9. Módulo: Perfil](#9-módulo-perfil) (PROF-04)
 - [10. Plantilla para nuevas solicitudes](#10-plantilla-para-nuevas-solicitudes)
 - [11. Historial de cambios](#11-historial-de-cambios)
 
@@ -221,7 +221,7 @@ RATE-01, REV-02 y ART-01 se resolvieron en el backend el 2026-12-10 y ya están 
 
 ### LIKE-03 · Me gusta en las calificaciones
 - **Estado:** Pendiente · **Responsable:** Backend · **Bloqueante:** no.
-- **Qué pasa:** el propietario pidió Me gusta también en las calificaciones (2026-11-15). Por ahora no hay interfaz para ello; se mostrará en el historial de calificaciones cuando exista PROF-02.
+- **Qué pasa:** el propietario pidió Me gusta también en las calificaciones (2026-11-15). Por ahora no hay interfaz para ello; se mostraría en el historial de calificaciones (PROF-02, ya resuelta).
 - **Qué se pide:** `POST /api/v1/ratings/{id}/like` y `DELETE /api/v1/ratings/{id}/like` (Bearer, idempotentes, como `/reviews/{id}/like`) → `200 { rating_id, liked, likes_count }`, más `likes_count` y `liked_by_me` en `Rating` y en los resultados de PROF-02. Errores: `401` · `404`.
 - **Alternativa en el frontend:** ninguna por ahora (sin interfaz).
 
@@ -248,24 +248,6 @@ Sin solicitudes abiertas. LANDING-01 se cerró el 2026-12-10 por innecesaria: la
 Decisión del propietario (2026-11-15): **mi perfil** (`/perfil`) sin bio. Después, el mismo día: páginas de **seguidores y seguidos** (`/perfil/seguidores`, `/perfil/seguidos`) y el **perfil de otra persona** (`/usuario/:username` y sus listas), como plantillas.
 
 **2026-11-19:** FOL-01, FOL-02 y PROF-05 se resolvieron con HOME-04 (`GET /users/{id}`, `POST/DELETE /users/{id}/follow`, `GET /users/{id}/followers|following`). El frontend los conecta en el módulo de Perfil. Siguen abiertas las listas de reseñas y calificaciones por usuario y parte de las estadísticas.
-
-### PROF-02 · Listar mis calificaciones (historial)
-- **Estado:** Pendiente · **Responsable:** Backend · **Bloqueante:** no.
-- **Qué pasa:** "Historial de Calificaciones" lista lo que el usuario calificó (canciones, álbumes y artistas) con sus estrellas y la fecha. `/ratings/my` solo da la calificación de un elemento concreto.
-- **Qué se pide:**
-  - Endpoint: `GET /api/v1/users/{id}/ratings?limit=&cursor=` (Bearer; UUID o username), de la más reciente a la más antigua.
-  - Response: `200 { user_id, limit, next_cursor, ratings: [{ id, score, created_at, updated_at, target: { type, id, summary } }] }`, con `target.summary` como en las reseñas.
-  - Errores: `400` · `401`.
-- **Alternativa en el frontend (implementada):** estado vacío con "Pendiente del backend". El propietario descartó un historial parcial con `/ratings/my`.
-- **Impacto en el frontend:** la lista usa `MusicRow` con `StarRating`, como en Figma (RatingRecord).
-
-### PROF-03 · Estadísticas del perfil
-- **Estado:** Pendiente · **Responsable:** Backend · **Bloqueante:** no.
-- **Qué pasa:** ProfileStats muestra Reseñas, Calificaciones, Seguidores y Seguidos, y "Una vida en canciones" muestra la media personal y el total de cinco estrellas.
-- **Actualización 2026-11-19:** `GET /users/{id}` ya trae `reviews_count`, `followers_count` y `following_count`. Faltan las tres de calificaciones.
-- **Qué se pide:** añadir a `GET /users/{id}` `ratings_count`, `average_score | null` (media de sus calificaciones) y `five_star_count`.
-- **Alternativa en el frontend (implementada):** los seis valores se muestran como "—" (leído como "sin datos").
-- **Impacto en el frontend:** solo cambia `useProfileController` (`stats` y `summary`).
 
 ### PROF-04 · "Suena mucho por aquí"
 - **Estado:** Pendiente · **Responsable:** Backend y Producto · **Bloqueante:** no.
@@ -337,3 +319,4 @@ Decisión del propietario (2026-11-15): **mi perfil** (`/perfil`) sin bio. Despu
 | 2026-12-09 | Revisión del backend (commits `8388b6b` y `035ab5f`; respuestas en `Backend/junkbox-backend/docs/solicitudes.md`). **Resueltas y retiradas: SPOT-01** (el frontend ya vincula con `GET/DELETE /spotify/link`, pide el token con `GET /spotify/token` y lee `user.spotify`; se quitó el PKCE del navegador, `FrontEnd/implementacion.md` §11.1) y **CAT-01** (`POST /music/artists/{id}/sync` y `discography: { status, synced_at }` en el detalle del artista; la sincronización es automática al abrir el artista, y el frontend aún no vuelve a pedir los álbumes cuando `status` pasa de `syncing` a `done`). Las dos traen migraciones nuevas (`20261209000020_spotify_links.sql`, `20261210000021_catalog_sync.sql`). |
 | 2026-12-10 | Revisión del backend (commits `6e49b7c` a `2b31b2a`). **Resueltas y retiradas:**<br>- **RATE-01:** "La comunidad opina" muestra las 5 barras con `ratings.distribution`, con las medias estrellas agrupadas hacia abajo.<br>- **REV-02:** mi reseña se pide con `GET /reviews/my`; tras un `409`, se edita con `review_id`.<br>- **ART-01:** sin ubicación ni oyentes; los totales de la ficha salen de `releases_count` y `tracks_count`.<br>- **REV-01, Guardar:** bookmark en la ReviewCard con `POST/DELETE /reviews/{id}/save` y pestaña "Guardadas" en mi perfil con `GET /users/me/saved-reviews`.<br>**Cerrada:** LANDING-01 (la lista fija es definitiva).<br>**CAT-01 completada:** con `discography.status: "syncing"`, la ficha del artista consulta el detalle cada 6 s y recarga la discografía al terminar.<br>Trae la migración `20261210000022_review_saves.sql`. Las solicitudes que el backend no tiene registradas se enviaron aparte (documento fuera del repositorio). |
 | 2026-12-12 | Revisión del backend (commits `1b601ab` a `75ce9b3`). **Resueltas y retiradas:**<br>- **USER-05:** "Eliminar cuenta" activado (`ACCOUNT_DELETION_AVAILABLE = true`); el `403` y el `429` se muestran en la ventana y los comentarios eliminados aceptan `author: null`.<br>- **USER-06:** "Elegir imagen del dispositivo" con editor de recorte propio (arrastrar y zoom) que envía `x`, `y` y `size`; se conserva la opción del enlace.<br>- **PROF-01:** "Mis Reseñas" y la pestaña Reseñas de otros perfiles listan con `GET /users/{id}/reviews` y scroll infinito.<br>También se atendieron AUTH-07 (Iniciar sesión muestra el `429` y deshabilita el botón hasta `Retry-After`) y PREF-02 (`tz` del navegador en `GET /home` y `GET /users/suggestions`), que estaban en `Solicitudes_Pendientes_Backend.md`. **Pendiente del despliegue:** `PUBLIC_BASE_URL` y `TRUSTED_PROXIES` en Render. |
+| 2026-12-12 | Revisión del backend (commits `e0a66aa` y `51a3831`). **Resueltas y retiradas:**<br>- **PROF-02:** "Historial de Calificaciones" (mi perfil) y "Calificaciones" (otros perfiles) listan con `GET /users/{id}/ratings`, del último cambio de puntaje al más antiguo, con el RatingRecord de Figma.<br>- **PROF-03:** Calificaciones en ProfileStats, el encabezado "N calificaciones" y "Una vida en canciones" (media y cinco estrellas) salen de `ratings_count`, `average_score` y `five_star_count` de `GET /users/{id}`.<br>Traen las migraciones `027_ratings_history` y `028_user_rating_stats`, que deben aplicarse en el despliegue. |

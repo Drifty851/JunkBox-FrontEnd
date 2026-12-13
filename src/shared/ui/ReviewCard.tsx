@@ -31,6 +31,12 @@ export interface ReviewCardData {
   likes: number
   /** Comentarios de la reseña (`comments_count`). */
   comments: number
+  /**
+   * Escribir Reseña de lo reseñado, solo en las reseñas propias (decisión del propietario,
+   * 2026-12-12; no está en Figma): "Editar" en lugar de Seguir, para cambiar la reseña o la
+   * calificación sin abrir la Reseña Completa.
+   */
+  editHref?: string
 }
 
 /** Me gusta de la tarjeta (los aporta el módulo social con `useLike`). */
@@ -101,6 +107,15 @@ export function ReviewCard({
           </span>
         </AuthorLink>
         {follow && <FollowButton name={review.authorName} control={follow} />}
+        {review.editHref && (
+          <Link
+            to={review.editHref}
+            aria-label={`Editar tu reseña o calificación de ${review.musicTitle}`}
+            className="shrink-0 rounded text-xs leading-[1.4] text-link underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-fg"
+          >
+            Editar reseña
+          </Link>
+        )}
       </header>
 
       <div className="flex w-full items-center gap-3">

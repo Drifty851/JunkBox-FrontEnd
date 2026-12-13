@@ -1,10 +1,21 @@
-import type { ReviewTargetType } from './review.types'
+import type { ReviewTarget, ReviewTargetType } from './review.types'
 
 /** Ruta de Escribir Reseña. El objetivo va en `?tipo=song|album|artist&id=…` (opcional). */
 export const WRITE_REVIEW_PATH = '/resena/nueva'
 
 export function writeReviewPath(type: ReviewTargetType, id: string): string {
   return `${WRITE_REVIEW_PATH}?${new URLSearchParams({ tipo: type, id }).toString()}`
+}
+
+/**
+ * Escribir Reseña de lo que ya se reseñó o calificó (perfil, feed y tarjetas), con el mismo ID que
+ * usan las fichas: el de Spotify en las canciones. null si lo calificado ya no existe (sin resumen).
+ */
+export function writeReviewPathFor(target: ReviewTarget): string | null {
+  const summary = target.summary
+  if (!summary) return null
+  if (target.type === 'song') return 'spotify_id' in summary && summary.spotify_id ? writeReviewPath('song', summary.spotify_id) : null
+  return writeReviewPath(target.type, target.id)
 }
 
 export function isReviewTargetType(value: string | null): value is ReviewTargetType {

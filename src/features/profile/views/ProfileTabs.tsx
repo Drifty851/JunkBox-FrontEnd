@@ -4,10 +4,12 @@ import watchHistoryIcon from '../../../assets/icons/watch-history-18.svg'
 import { MaskIcon } from '../../../shared/ui/MaskIcon'
 import { StarRating } from '../../../shared/ui/StarRating'
 import { cn } from '../../../shared/utils/cn'
-import { formatRating } from '../../../shared/utils/formatRating'
+import { formatCount, formatRating } from '../../../shared/utils/formatRating'
+import { useUserRatings } from '../controllers/useUserRatings'
 import { useUserReviews } from '../controllers/useUserReviews'
 import { panelId, tabId, type RatingSummaryStats } from '../models/profile'
-import { ProfileReviewList } from './ProfileReviewList'
+import { ProfileCursorList, ProfileReviewList } from './ProfileReviewList'
+import { RatingRecord } from './RatingRecord'
 
 /** Pestaña: con `to` es un enlace (pestañas por ruta, como Seguidores / Seguidos). */
 export interface TabItem<T extends string> {
@@ -100,16 +102,6 @@ function ListHeader({ id, title }: { id: string; title: string }) {
   )
 }
 
-/** Estado vacío de una lista que el backend aún no da. */
-export function PendingList({ children }: { children: ReactNode }) {
-  return (
-    <div className="flex w-full flex-col items-start gap-1 rounded-lg border border-dashed border-line px-4 py-6">
-      <p className="text-sm leading-[1.4] text-fg">{children}</p>
-      <p className="text-xs leading-[1.4] text-fg-placeholder">Pendiente del backend.</p>
-    </div>
-  )
-}
-
 /** Panel lateral de escritorio (Figma · ProfileListening / RatingSummary): surface/default-3, padding 24, separación 20. */
 function SidePanel({ children, label }: { children: ReactNode; label: string }) {
   return (
@@ -160,18 +152,56 @@ export function ReviewsTab({ userId, memberSince, own = true }: { userId: string
   )
 }
 
+/** Historial de calificaciones de un usuario (PROF-02), del último cambio de puntaje al más antiguo. */
+function RatingHistory({ userId, own }: { userId: string; own: boolean }) {
+  const list = useUserRatings(userId)
+  return (
+    <ProfileCursorList
+      list={list}
+      loadingLabel={own ? 'Cargando tus calificaciones…' : 'Cargando sus calificaciones…'}
+      emptyMessage={own ? 'Todavía no calificas nada. Busca una canción, un álbum o un artista y dale estrellas.' : 'Todavía no califica nada.'}
+      renderItems={(ratings) => (
+        <ul aria-label="Calificaciones" className="flex w-full flex-col">
+          {ratings.map((rating) => (
+            <RatingRecord key={rating.id} rating={rating} own={own} />
+          ))}
+        </ul>
+      )}
+    />
+  )
+}
+
 /**
- * "Historial de Calificaciones" (Figma · RatingRecord + RatingSummary "Una vida en canciones"). Sin
- * endpoint para listar mis calificaciones (PROF-02) ni sus estadísticas (PROF-03): plantillas con "—".
+ * "Historial de Calificaciones" (Figma · RatingRecord + RatingSummary "Una vida en canciones"). La
+ * lista viene de GET /users/{id}/ratings (PROF-02) y el resumen de GET /users/{id} (PROF-03). El
+ * encabezado es "N calificaciones", como en Figma. `userId` es null mientras carga el perfil.
  */
-export function RatingsTab({ name, summary, own = true }: { name: string; summary: RatingSummaryStats; own?: boolean }) {
+export function RatingsTab({
+  userId,
+  name,
+  summary,
+  count,
+  own = true,
+}: {
+  userId: string | null
+  name: string
+  summary: RatingSummaryStats
+  /** Total de calificaciones (PROF-03), o null mientras carga. */
+  count: number | null
+  own?: boolean
+}) {
+  const title = count === null ? 'Calificaciones' : count === 1 ? '1 calificación' : `${formatCount(count)} calificaciones`
   return (
     <>
-      <section aria-labelledby="profile-ratings-title" className="flex w-full min-w-0 flex-col gap-3 md:flex-1 md:gap-4">
-        <ListHeader id="profile-ratings-title" title="Calificaciones" />
-        <PendingList>
-          {own ? 'Aquí aparecerán las canciones, álbumes y artistas que califiques.' : 'Aquí aparecerán las canciones, álbumes y artistas que califique.'}
-        </PendingList>
+      <section aria-labelledby="profile-ratings-title" className="flex w-full min-w-0 flex-col gap-1 md:flex-1">
+        <ListHeader id="profile-ratings-title" title={title} />
+        <div className="flex w-full min-w-0 flex-col gap-6">
+          {userId ? (
+            <RatingHistory key={userId} userId={userId} own={own} />
+          ) : (
+            <div aria-hidden="true" className="h-56 w-full rounded-lg bg-surface-input-disabled motion-safe:animate-pulse" />
+          )}
+        </div>
       </section>
       <SidePanel label="Una vida en canciones">
         <span className="flex size-6 items-center justify-center">
