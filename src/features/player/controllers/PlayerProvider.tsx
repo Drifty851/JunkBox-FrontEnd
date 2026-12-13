@@ -317,13 +317,17 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
       const finish = () => {
         if (snippetRef.current === entry) stopSnippet()
       }
+      const since = Date.now()
       const tick = () => {
         void entry.engine
           .readState()
           .then((snapshot) => {
             if (snippetRef.current !== entry || !snapshot) return
-            // Spotify todavía informa de la canción anterior.
-            if (!entry.preview && snapshot.track?.spotifyId && snapshot.track.spotifyId !== entry.spotifyId) return
+            // Los primeros segundos Spotify puede seguir informando de la canción anterior. Después ya no
+            // se compara: Spotify cambia el id de muchas canciones del catálogo por otra versión de la misma
+            // ("track relinking") y el fragmento nunca se iluminaba (2026-12-13).
+            const otherTrack = snapshot.track?.spotifyId && snapshot.track.spotifyId !== entry.spotifyId
+            if (!entry.preview && otherTrack && Date.now() - since < 3000) return
             const progress = Math.min(entry.durationMs, Math.max(0, snapshot.positionMs - (entry.preview ? 0 : entry.startMs)))
             if (progress >= entry.durationMs - 150) return finish()
             if (!snapshot.paused) entry.started = true
