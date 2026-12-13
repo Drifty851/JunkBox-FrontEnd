@@ -4,8 +4,9 @@ import { MaskIcon } from '../../../shared/ui/MaskIcon'
 import { cn } from '../../../shared/utils/cn'
 import { formatPlaybackTime } from '../../player/models/player'
 import { waveHeightAt } from '../../player/models/waveform'
+import { SnippetOpenSpotify } from '../../player/views/SnippetOpenSpotify'
 import { SNIPPET_PREVIEW_NOTICE } from '../../player/views/SnippetPlayer'
-import { useSnippetPicker } from '../controllers/useSnippetPicker'
+import { PICKER_PLAY_KEY, useSnippetPicker } from '../controllers/useSnippetPicker'
 import { canPickSnippet, snippetSecondsLabel, type ReviewSnippet } from '../models/snippet'
 
 /** Paso de las barras: las de Figma miden ~13 px con 4 px de separación. */
@@ -93,7 +94,7 @@ interface ControlProps {
 }
 
 function SnippetPickerControl({ spotifyId, trackMs, title, value, onChange, withoutText, disabled }: ControlProps) {
-  const { selection, msPerPx, stripWidth, playing, progress, preview, error, chosen, startDrag, onDragMove, endDrag, onHandleKey, togglePlay, clear, attachViewport } =
+  const { selection, msPerPx, stripWidth, playing, progress, preview, error, openSpotify, chosen, startDrag, onDragMove, endDrag, onHandleKey, togglePlay, clear, attachViewport } =
     useSnippetPicker(spotifyId, trackMs, value, onChange)
   const endMs = selection.startMs + selection.durationMs
   const left = selection.startMs / msPerPx
@@ -182,6 +183,12 @@ function SnippetPickerControl({ spotifyId, trackMs, title, value, onChange, with
       {/* Fuera de Figma (2026-12-12): estado del fragmento, avisos y "Quitar". */}
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] leading-[1.4]">
         {preview && <p className="text-accent">{SNIPPET_PREVIEW_NOTICE}</p>}
+        {openSpotify !== null && (
+          <SnippetOpenSpotify
+            request={{ key: PICKER_PLAY_KEY, spotifyId, startMs: selection.startMs, durationMs: selection.durationMs }}
+            message={openSpotify}
+          />
+        )}
         {error && <p className="text-accent">{error}</p>}
         {chosen ? (
           <>

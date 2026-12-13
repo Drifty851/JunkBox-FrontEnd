@@ -126,6 +126,8 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
   >(null)
   /** Pedido de fragmento en curso (para descartar respuestas de uno anterior). */
   const snippetRequestRef = useRef<string | null>(null)
+  /** Fragmento que espera a que el usuario abra Spotify (vuelve a pedirse al regresar). */
+  const snippetPendingRef = useRef<SnippetRequest | null>(null)
   /** Spotify ya falló para los fragmentos: los siguientes van directo a la vista previa (dentro del gesto). */
   const snippetPreviewOnlyRef = useRef(false)
 
@@ -285,6 +287,7 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
   /** Termina el fragmento (REV-03): detiene su audio y suelta la vista previa si era ella. */
   const stopSnippet = useCallback(() => {
     snippetRequestRef.current = null
+    snippetPendingRef.current = null
     const current = snippetRef.current
     snippetRef.current = null
     if (current) {
@@ -383,14 +386,15 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
    * dispositivo); sin Spotify, o si Spotify falla, la vista previa de Deezer con su aviso.
    */
   const playSnippet = useCallback(
-    (request: SnippetRequest) => {
+    (request: SnippetRequest, options?: { preview?: boolean }) => {
       const current = stateRef.current.snippet
-      const sameKey = current?.key === request.key && current.status !== 'error'
+      const sameKey = current?.key === request.key && current.status !== 'error' && current.status !== 'no-device'
       stopSnippet()
       if (sameKey || !userId) return
       pauseForSnippet()
       snippetRequestRef.current = request.key
-      if (!linked || snippetPreviewOnlyRef.current) {
+      snippetPendingRef.current = null
+      if (!linked || snippetPreviewOnlyRef.current || options?.preview) {
         playSnippetPreview(request)
         return
       }
@@ -406,10 +410,28 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
           const entry = { ...request, engine, preview: false, timers: [], started: false }
           snippetRef.current = entry
           watchSnippet(entry)
-        } catch {
+        } catch (error: unknown) {
           if (snippetRequestRef.current !== request.key) return
-          // Sin Premium, sin acceso, sin la app abierta, etc.: la vista previa (y las siguientes, directo).
-          snippetPreviewOnlyRef.current = true
+          // Premium sin la app de Spotify activa (celular): abrir Spotify en lugar de la vista previa.
+          if (error instanceof NoDeviceError) {
+            detachedRef.current = false
+            snippetPendingRef.current = request
+            update({
+              snippet: {
+                key: request.key,
+                status: 'no-device',
+                message: 'Abre Spotify para escuchar el fragmento exacto; al volver suena aquí.',
+                progressMs: 0,
+                durationMs: request.durationMs,
+                preview: false,
+              },
+            })
+            return
+          }
+          // Sin Premium o sin acceso: la vista previa, y las siguientes directo. Un fallo pasajero (red,
+          // sesión, 429) solo usa la vista previa esta vez: antes se quedaba así para siempre y, con
+          // Spotify ya abierto, seguía saliendo el aviso de la vista previa (2026-12-13).
+          if (previewReasonFor(error)) snippetPreviewOnlyRef.current = true
           playSnippetPreview(request)
         }
       })()
@@ -674,6 +696,18 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
     document.addEventListener('visibilitychange', onVisible)
     return () => document.removeEventListener('visibilitychange', onVisible)
   }, [pendingSpotifyId, startPlayback])
+
+  // Lo mismo con un fragmento: al volver de Spotify se pide otra vez el tramo exacto.
+  const snippetWaiting = state.snippet?.status === 'no-device'
+  useEffect(() => {
+    if (!snippetWaiting) return
+    const onVisible = () => {
+      const pending = snippetPendingRef.current
+      if (document.visibilityState === 'visible' && pending) playSnippet(pending)
+    }
+    document.addEventListener('visibilitychange', onVisible)
+    return () => document.removeEventListener('visibilitychange', onVisible)
+  }, [snippetWaiting, playSnippet])
 
   // Progreso: se lee el estado del motor (SDK: dos veces por segundo mientras suena; Connect: cada
   // 1 s sonando y cada 5 s en pausa, para ver también lo que se cambie desde la app de Spotify).

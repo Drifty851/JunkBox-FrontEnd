@@ -14,7 +14,8 @@ export interface PlayerContextValue {
    * Fragmento de una reseña de fondo (REV-03): pausa el MiniPlayer, suena el tramo y se detiene solo.
    * Con la misma `key` sonando, lo detiene.
    */
-  playSnippet: (request: SnippetRequest) => void
+  /** `preview`: directo con la vista previa (botón "Escuchar 30 s aquí"). */
+  playSnippet: (request: SnippetRequest, options?: { preview?: boolean }) => void
   stopSnippet: () => void
   /** Ya sonaba en otro dispositivo: reproducir aquí de todos modos. */
   confirmSwitch: () => void

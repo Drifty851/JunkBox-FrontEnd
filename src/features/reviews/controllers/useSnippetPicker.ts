@@ -45,6 +45,8 @@ export interface SnippetPicker {
   onHandleKey: (kind: 'start' | 'end') => (event: KeyboardEvent<HTMLElement>) => void
   togglePlay: () => void
   playing: boolean
+  /** Premium sin la app activa: mensaje para abrir Spotify (o null). */
+  openSpotify: string | null
   /** Parte sonada del fragmento (0–1). */
   progress: number
   /** Suena la vista previa de Deezer, no el tramo exacto. */
@@ -225,8 +227,9 @@ export function useSnippetPicker(
       if (!value) onChange(selection)
       player.playSnippet({ key: PICKER_PLAY_KEY, spotifyId, startMs: selection.startMs, durationMs: selection.durationMs })
     },
-    playing: snippet !== null && snippet.status !== 'error',
+    playing: snippet?.status === 'loading' || snippet?.status === 'playing',
     progress: snippet && snippet.status !== 'error' && snippet.durationMs > 0 ? snippet.progressMs / snippet.durationMs : 0,
+    openSpotify: snippet?.status === 'no-device' ? (snippet.message ?? '') : null,
     preview: snippet?.preview === true && snippet.status !== 'error',
     error: snippet?.status === 'error' ? (snippet.message ?? null) : null,
     clear: () => {

@@ -53,8 +53,12 @@ export interface PendingSwitch {
 export interface SnippetPlayback {
   /** Quién lo pidió (la reseña o el selector de Escribir Reseña). */
   key: string
-  /** `error`: no sonó (sin vista previa o Deezer ocupado); `message` dice por qué. */
-  status: 'loading' | 'playing' | 'error'
+  /**
+   * `error`: no sonó (sin vista previa o Deezer ocupado); `message` dice por qué.
+   * `no-device`: Spotify Premium sin la app activa (en el celular): se ofrece abrir Spotify; al volver
+   * se reintenta el tramo exacto (2026-12-13).
+   */
+  status: 'loading' | 'playing' | 'error' | 'no-device'
   message?: string
   /** Desde el inicio del fragmento. */
   progressMs: number

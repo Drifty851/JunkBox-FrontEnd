@@ -5,6 +5,7 @@ import { cn } from '../../../shared/utils/cn'
 import { useOptionalPlayer } from '../controllers/playerContext'
 import { formatPlaybackTime } from '../models/player'
 import { waveBars } from '../models/waveform'
+import { SnippetOpenSpotify } from './SnippetOpenSpotify'
 
 /** Barras de Figma (SnippetPlayer-06). */
 const BAR_COUNT = 40
@@ -31,7 +32,7 @@ interface SnippetPlayerProps {
 export function SnippetPlayer({ playKey, spotifyId, startMs, durationMs, title, className }: SnippetPlayerProps) {
   const player = useOptionalPlayer()
   const snippet = player?.state.snippet?.key === playKey ? player.state.snippet : null
-  const playing = snippet !== null && snippet.status !== 'error'
+  const playing = snippet?.status === 'loading' || snippet?.status === 'playing'
   const bars = waveBars(spotifyId, startMs, startMs + durationMs, BAR_COUNT)
   // Parte ya sonada: con la vista previa, la proporción de lo que dura (puede ser menos que el tramo).
   const lit = playing && snippet.durationMs > 0 ? Math.round((snippet.progressMs / snippet.durationMs) * BAR_COUNT) : 0
@@ -70,6 +71,9 @@ export function SnippetPlayer({ playKey, spotifyId, startMs, durationMs, title, 
         <p role="status" className="text-[11px] leading-[1.4] text-accent">
           {SNIPPET_PREVIEW_NOTICE}
         </p>
+      )}
+      {snippet?.status === 'no-device' && (
+        <SnippetOpenSpotify request={{ key: playKey, spotifyId, startMs, durationMs }} message={snippet.message ?? ''} />
       )}
       {snippet?.status === 'error' && (
         <p role="status" className="text-[11px] leading-[1.4] text-accent">
