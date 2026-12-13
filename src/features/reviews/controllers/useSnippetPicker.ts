@@ -14,7 +14,17 @@ interface Drag {
   kind: DragKind
   pointerX: number
   from: ReviewSnippet
+  /** Desplazamiento de la tira al empezar: si se desplaza durante el arrastre, se suma. */
+  scrollStart: number
+  /** Última posición del puntero (para seguir avanzando con el puntero quieto en un borde). */
+  lastX: number
+  /** Temporizador del desplazamiento automático cerca de los bordes. */
+  timer: number | null
 }
+
+/** Zona de cada borde de la tira que la desplaza al arrastrar (px) y cuánto avanza cada vez. */
+const EDGE_ZONE = 32
+const EDGE_STEP = 14
 
 export interface SnippetPicker {
   /** Lo que se ve: el fragmento elegido o, sin elegir, los primeros 30 s. */
@@ -118,25 +128,76 @@ export function useSnippetPicker(
       event.preventDefault()
       event.stopPropagation()
       event.currentTarget.setPointerCapture(event.pointerId)
-      drag.current = { kind, pointerX: event.clientX, from: selection }
+      const scrollStart = viewportElement.current?.scrollLeft ?? 0
+      drag.current = { kind, pointerX: event.clientX, from: selection, scrollStart, lastX: event.clientX, timer: null }
     },
     [selection],
   )
 
+  /** Aplica el arrastre con la posición del puntero y lo que se haya desplazado la tira. */
+  const applyDrag = useCallback(() => {
+    const current = drag.current
+    if (!current) return
+    const scrolled = (viewportElement.current?.scrollLeft ?? 0) - current.scrollStart
+    change(resize(current.from, current.kind, (current.lastX - current.pointerX + scrolled) * msPerPx))
+  }, [change, msPerPx, resize])
+  // El temporizador usa siempre la versión más reciente.
+  const applyLatest = useRef(applyDrag)
+  useEffect(() => {
+    applyLatest.current = applyDrag
+  }, [applyDrag])
+
+  const stopAutoScroll = (current: Drag) => {
+    if (current.timer !== null) window.clearInterval(current.timer)
+    current.timer = null
+  }
+
+  /**
+   * Arrastrar hacia un borde (o fuera de la tarjeta) desplaza la tira para que la selección no se
+   * pierda de vista (2026-12-12); sigue avanzando mientras el puntero esté ahí.
+   */
   const onDragMove = useCallback(
     (event: PointerEvent<HTMLElement>) => {
       const current = drag.current
+      const element = viewportElement.current
       if (!current) return
-      change(resize(current.from, current.kind, (event.clientX - current.pointerX) * msPerPx))
+      current.lastX = event.clientX
+      applyDrag()
+      if (!element) return
+      const rect = element.getBoundingClientRect()
+      const direction = event.clientX < rect.left + EDGE_ZONE ? -1 : event.clientX > rect.right - EDGE_ZONE ? 1 : 0
+      if (direction === 0) return stopAutoScroll(current)
+      if (current.timer !== null) return
+      current.timer = window.setInterval(() => {
+        const before = element.scrollLeft
+        element.scrollLeft += direction * EDGE_STEP
+        // Llegó al principio o al final de la canción.
+        if (element.scrollLeft === before) return stopAutoScroll(current)
+        applyLatest.current()
+      }, 30)
     },
-    [change, msPerPx, resize],
+    [applyDrag],
   )
 
   const endDrag = useCallback((event: PointerEvent<HTMLElement>) => {
-    if (!drag.current) return
+    const current = drag.current
+    if (!current) return
+    stopAutoScroll(current)
     drag.current = null
     if (event.currentTarget.hasPointerCapture(event.pointerId)) event.currentTarget.releasePointerCapture(event.pointerId)
   }, [])
+
+  // Con el teclado, el borde que se mueve se mantiene a la vista.
+  const reveal = useCallback(
+    (atMs: number) => {
+      const element = viewportElement.current
+      if (!element) return
+      const px = atMs / msPerPx
+      if (px < element.scrollLeft + EDGE_ZONE) element.scrollLeft = px - EDGE_ZONE
+      else if (px > element.scrollLeft + element.clientWidth - EDGE_ZONE) element.scrollLeft = px - element.clientWidth + EDGE_ZONE
+    },
+    [msPerPx],
+  )
 
   return {
     selection,
@@ -155,7 +216,9 @@ export function useSnippetPicker(
       const delta = event.key === 'ArrowLeft' || event.key === 'ArrowDown' ? -step : event.key === 'ArrowRight' || event.key === 'ArrowUp' ? step : 0
       if (delta === 0) return
       event.preventDefault()
-      change(resize(selection, kind, delta))
+      const next = clampSnippet(resize(selection, kind, delta), trackMs)
+      change(next)
+      reveal(kind === 'start' ? next.startMs : next.startMs + next.durationMs)
     },
     togglePlay: () => {
       // Escuchar también cuenta como elegir: queda el tramo que suena.
