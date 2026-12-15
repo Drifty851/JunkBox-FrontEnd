@@ -8,7 +8,7 @@ import { formatCount } from '../../../shared/utils/formatRating'
 import { DetailError } from '../../catalog/views/DetailParts'
 import { SETTINGS_PATH } from '../../settings/models/settings'
 import { useProfileController } from '../controllers/useProfileController'
-import { connectionsPath, memberSince, panelId, PROFILE_PATH, PROFILE_TAB_PARAM, tabId, type ConnectionsTab, type ProfileStats, type ProfileTab } from '../models/profile'
+import { connectionsPath, panelId, PROFILE_PATH, PROFILE_TAB_PARAM, tabId, type ConnectionsTab, type ProfileStats, type ProfileTab } from '../models/profile'
 import { FollowButton } from './FollowButton'
 import { ProfileTabList, RatingsTab, ReviewsTab, SinDatos, type TabItem } from './ProfileTabs'
 import { SavedTab } from './SavedTab'
@@ -167,7 +167,7 @@ export function ProfilePage() {
             own={isOwn}
           />
         ) : (
-          <ReviewsTab userId={isOwn ? (user?.id ?? null) : (other?.id ?? null)} memberSince={isOwn ? (user ? memberSince(user.created_at) : null) : other ? memberSince(other.created_at) : null} own={isOwn} />
+          <ReviewsTab userId={isOwn ? (user?.id ?? null) : (other?.id ?? null)} own={isOwn} />
         )}
       </div>
     </div>

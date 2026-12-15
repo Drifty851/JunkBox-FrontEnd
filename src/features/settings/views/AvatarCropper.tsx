@@ -25,7 +25,7 @@ export function AvatarCropper({ file, saving, onUpload, onBack }: AvatarCropperP
   if (crop.status === 'error') {
     return (
       <div className="flex flex-col gap-3">
-        <p role="alert" className="text-xs leading-[1.4] text-fg-muted">
+        <p role="alert" className="text-xs leading-[1.4] text-accent">
           No pudimos abrir esa imagen. Prueba con otra en JPEG, PNG o WebP.
         </p>
         <button type="button" onClick={onBack} className={SMALL_BUTTON + ' self-start'}>

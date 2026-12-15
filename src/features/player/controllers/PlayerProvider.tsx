@@ -7,6 +7,7 @@ import { createPreviewEngine, PreviewBusyError, PreviewUnavailableError } from '
 import { createSdkEngine } from '../infrastructure/sdkEngine'
 import { spotifyApi, SpotifyError } from '../infrastructure/spotifyApi'
 import { EngineUnsupportedError, NoDeviceError, type EngineSnapshot, type PlaybackEngine, type PlaybackMode, type PlaybackTarget } from '../models/playback'
+import { createSnippetTracker, SNIPPET_END_MARGIN_MS } from '../models/snippetTracker'
 import { INITIAL_PLAYER_STATE, type PlayerNotice, type PlayerState, type SnippetRequest } from '../models/player'
 import { SPOTIFY_NO_ACCESS_MESSAGE } from '../models/spotify'
 import { detectPlaybackMode, markAndroidSdkUnsupported } from '../services/playbackMode'
@@ -39,13 +40,6 @@ const COMMAND_GRACE_MS = 900
 /** Android (SDK a prueba): espera a que arranque el SDK y a que la canción empiece a sonar. */
 const ANDROID_SDK_READY_MS = 6000
 const ANDROID_SDK_PLAY_MS = 5000
-/**
- * Fragmento con Spotify: margen alrededor del inicio del tramo para dar por hecho que Spotify ya
- * saltó ahí. Antes, la primera lectura podía traer la posición de la canción anterior (la misma del
- * MiniPlayer) y el fragmento se daba por terminado al instante: sonaba, pero no se iluminaba
- * (2026-12-15).
- */
-const SNIPPET_ARRIVAL_MS = 2500
 
 /** Modo desarrollo de Spotify: 403 "User not registered in the Developer Dashboard". */
 const isNotRegistered = (error: unknown): boolean =>
@@ -136,7 +130,7 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
   const resumeRef = useRef<{ spotifyId: string; positionMs: number } | null>(null)
   /** Fragmento sonando: motor, temporizadores y si es la vista previa. */
   const snippetRef = useRef<
-    (SnippetRequest & { engine: PlaybackEngine; preview: boolean; timers: number[]; started: boolean }) | null
+    (SnippetRequest & { engine: PlaybackEngine; preview: boolean; timers: number[] }) | null
   >(null)
   /** Pedido de fragmento en curso (para descartar respuestas de uno anterior). */
   const snippetRequestRef = useRef<string | null>(null)
@@ -371,47 +365,44 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
     setState((now) => (now.track ? { ...now, paused: true, loading: false } : now))
   }, [])
 
-  /** Sigue el fragmento: ilumina las barras y lo detiene al cumplir su duración. */
+  /** Sigue el fragmento (snippetTracker): ilumina las barras y lo detiene al cumplir su duración. */
   const watchSnippet = useCallback(
     (entry: NonNullable<typeof snippetRef.current>) => {
       const finish = () => {
         if (snippetRef.current === entry) stopSnippet()
       }
-      const since = Date.now()
-      /** Spotify ya está en el tramo (la vista previa empieza en 0 y no lo necesita). */
-      let arrived = entry.preview
+      const tracker = createSnippetTracker(entry)
+      const show = (progressMs: number, playing: boolean) =>
+        setState((now) =>
+          now.snippet?.key === entry.key
+            ? { ...now, snippet: { ...now.snippet, status: playing ? 'playing' : 'loading', progressMs } }
+            : now,
+        )
       const tick = () => {
         void entry.engine
           .readState()
           .then((snapshot) => {
             if (snippetRef.current !== entry || !snapshot) return
-            // Los primeros segundos Spotify puede seguir informando de la canción anterior. Después ya no
-            // se compara: Spotify cambia el id de muchas canciones del catálogo por otra versión de la misma
-            // ("track relinking") y el fragmento nunca se iluminaba (2026-12-13).
-            const otherTrack = snapshot.track?.spotifyId && snapshot.track.spotifyId !== entry.spotifyId
-            if (!entry.preview && otherTrack && Date.now() - since < 3000) return
-            if (!arrived) {
-              // Hasta que suene dentro del tramo, las lecturas pueden ser de la canción anterior: no se
-              // termina ni se ilumina nada. Si Spotify no informa la posición esperada en 4 s pero
-              // suena, se acepta.
-              const near =
-                snapshot.positionMs >= entry.startMs - SNIPPET_ARRIVAL_MS && snapshot.positionMs <= entry.startMs + SNIPPET_ARRIVAL_MS * 2
-              if (snapshot.paused || (!near && Date.now() - since < 4000)) return
-              arrived = true
-            }
-            const progress = Math.min(entry.durationMs, Math.max(0, snapshot.positionMs - (entry.preview ? 0 : entry.startMs)))
-            if (progress >= entry.durationMs - 150) return finish()
-            if (!snapshot.paused) entry.started = true
-            // Se pausó desde fuera (la vista previa terminó o se pausó en la app de Spotify).
-            else if (entry.started) return finish()
-            setState((now) =>
-              now.snippet?.key === entry.key
-                ? { ...now, snippet: { ...now.snippet, status: snapshot.paused ? 'loading' : 'playing', progressMs: progress } }
-                : now,
-            )
+            // Sin comparar el id de la canción: Spotify cambia el de muchas por otra versión de la misma
+            // ("track relinking", 2026-12-13); basta con que suene dentro del tramo (snippetTracker).
+            const step = tracker.read(snapshot)
+            if (step.kind === 'finish') return finish()
+            // En el celular la app de Spotify a veces empieza desde 0:00: se mueve al tramo.
+            if (step.kind === 'seek') return void entry.engine.seek(step.positionMs).catch(() => undefined)
+            if (step.kind === 'progress') show(step.progressMs, step.playing)
           })
           .catch(() => undefined)
       }
+      // Entre lecturas, el avance se cuenta con el reloj: las barras se iluminan parejo.
+      entry.timers.push(
+        window.setInterval(() => {
+          if (snippetRef.current !== entry) return
+          const progressMs = tracker.progress()
+          if (progressMs === null) return
+          if (progressMs >= entry.durationMs - SNIPPET_END_MARGIN_MS) return finish()
+          show(progressMs, true)
+        }, 100),
+      )
       // Connect pregunta a Spotify por la red: cada segundo; el SDK y el audio son locales.
       entry.timers.push(window.setInterval(tick, entry.engine.mode === 'connect' ? 1000 : 200))
       // Por si Spotify nunca empieza: se suelta como mucho 20 s después de lo que dura.
@@ -424,7 +415,7 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
   const playSnippetPreview = useCallback(
     (request: SnippetRequest) => {
       const durationMs = Math.min(request.durationMs, 30000)
-      const entry = { ...request, durationMs, engine: createPreviewEngine(() => undefined), preview: true, timers: [], started: false }
+      const entry = { ...request, durationMs, engine: createPreviewEngine(() => undefined), preview: true, timers: [] }
       snippetRef.current = entry
       update({ snippet: { key: request.key, status: 'loading', progressMs: 0, durationMs, preview: true } })
       void entry.engine.setVolume(volumeRef.current)
@@ -487,7 +478,7 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
         try {
           const engine = await start()
           if (!engine || snippetRequestRef.current !== request.key) return
-          const entry = { ...request, engine, preview: false, timers: [], started: false }
+          const entry = { ...request, engine, preview: false, timers: [] }
           snippetRef.current = entry
           watchSnippet(entry)
         } catch (error: unknown) {

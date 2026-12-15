@@ -7,6 +7,8 @@ import { ProfileField, SMALL_BUTTON } from './SettingsSections'
 
 const PANEL = 'flex flex-col gap-3 rounded-lg border border-line p-3'
 const NOTE = 'text-xs leading-[1.4] text-fg-muted'
+/** Errores y avisos en naranja (decisión del propietario, 2026-12-15). */
+const ALERT = 'text-xs leading-[1.4] text-accent'
 const TEXT_LINK =
   'cursor-pointer self-start rounded text-left text-xs leading-[1.4] text-fg-muted underline hover:text-fg focus-visible:outline-2 focus-visible:outline-fg aria-disabled:cursor-default aria-disabled:no-underline'
 
@@ -131,7 +133,7 @@ export function PasswordChange({ change, reset, resetCooldown, onRequestReset }:
           <p className={NOTE}>{PASSWORD_HELPER} Se cerrarán tus sesiones en otros dispositivos.</p>
           <PanelActions submitLabel="Guardar contraseña" busyLabel="Guardando…" busy={change.saving} onSubmit={change.submit} onCancel={change.cancel} />
           {change.message && !change.done && (
-            <p role="alert" className={NOTE}>
+            <p role="alert" className={ALERT}>
               {change.message}
             </p>
           )}
@@ -198,7 +200,7 @@ export function EmailChange({ change }: { change: ReturnType<typeof useEmailChan
           <p className={NOTE}>Te enviaremos un enlace al correo nuevo. El cambio se aplica al abrirlo y tendrás que iniciar sesión de nuevo.</p>
           <PanelActions submitLabel="Enviar enlace" busyLabel="Enviando…" busy={change.sending} onSubmit={change.submit} onCancel={change.cancel} />
           {change.message && change.editing && (
-            <p role="alert" className={NOTE}>
+            <p role="alert" className={ALERT}>
               {change.message}
             </p>
           )}

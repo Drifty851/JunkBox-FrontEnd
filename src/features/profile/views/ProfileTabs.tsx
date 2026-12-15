@@ -1,10 +1,11 @@
-import { useRef, type KeyboardEvent, type ReactNode } from 'react'
+import { useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
 import { Link } from 'react-router'
 import watchHistoryIcon from '../../../assets/icons/watch-history-18.svg'
 import { MaskIcon } from '../../../shared/ui/MaskIcon'
 import { StarRating } from '../../../shared/ui/StarRating'
 import { cn } from '../../../shared/utils/cn'
 import { formatCount, formatRating } from '../../../shared/utils/formatRating'
+import type { ReviewTargetType } from '../../reviews/models/review.types'
 import { useUserRatings } from '../controllers/useUserRatings'
 import { useUserReviews } from '../controllers/useUserReviews'
 import { panelId, tabId, type RatingSummaryStats } from '../models/profile'
@@ -96,18 +97,49 @@ export function ProfileTabList<T extends string>({
   )
 }
 
-/** SectionHeader de la pestaña: Title/18/SemiBold + "Más recientes⌄" (Caption/12), deshabilitado. */
-function ListHeader({ id, title }: { id: string; title: string }) {
+/** Filtro de las listas del perfil: todo o un tipo de objetivo (`target_type` del backend). */
+type TargetFilter = ReviewTargetType | 'all'
+
+const FILTER_OPTIONS: { value: TargetFilter; label: string }[] = [
+  { value: 'all', label: 'Todo' },
+  { value: 'song', label: 'Canciones' },
+  { value: 'album', label: 'Álbumes' },
+  { value: 'artist', label: 'Artistas' },
+]
+
+/** Nombre del tipo en plural para el aviso de lista vacía con filtro. */
+const FILTER_NOUN: Record<ReviewTargetType, string> = { song: 'canciones', album: 'álbumes', artist: 'artistas' }
+
+const toTargetType = (filter: TargetFilter): ReviewTargetType | null => (filter === 'all' ? null : filter)
+
+/**
+ * SectionHeader de la pestaña: Title/18/SemiBold y, en lugar del "Más recientes⌄" de Figma (Caption/12,
+ * que no hacía nada), un menú con el mismo estilo que filtra por tipo (decisión del propietario,
+ * 2026-12-15). El backend no permite ordenar: la lista va siempre de lo más reciente a lo más antiguo.
+ */
+function ListHeader({ id, title, filter, onFilter }: { id: string; title: string; filter: TargetFilter; onFilter: (filter: TargetFilter) => void }) {
   return (
-    <div className="flex w-full items-center justify-between leading-[1.4] whitespace-nowrap">
+    <div className="flex w-full items-center justify-between gap-3 leading-[1.4] whitespace-nowrap">
       <h2 id={id} className="text-lg font-semibold text-fg">
         {title}
       </h2>
-      <span aria-disabled="true" className="text-xs text-fg-placeholder">
-        <span className="md:hidden">Recientes</span>
-        <span className="hidden md:inline">Más recientes</span>
-        <span aria-hidden="true">⌄</span>
-      </span>
+      <label className="relative flex items-center">
+        <span className="sr-only">Mostrar</span>
+        <select
+          value={filter}
+          onChange={(event) => onFilter(event.target.value as TargetFilter)}
+          className="h-11 cursor-pointer appearance-none rounded bg-transparent pr-5 pl-2 text-right text-xs text-fg-soft hover:text-fg focus-visible:outline-2 focus-visible:outline-fg md:h-8"
+        >
+          {FILTER_OPTIONS.map((option) => (
+            <option key={option.value} value={option.value} className="bg-surface text-fg">
+              {option.label}
+            </option>
+          ))}
+        </select>
+        <span aria-hidden="true" className="pointer-events-none absolute right-1 -translate-y-0.5 text-xs text-fg-soft">
+          ⌄
+        </span>
+      </label>
     </div>
   )
 }
@@ -122,54 +154,54 @@ function SidePanel({ children, label }: { children: ReactNode; label: string }) 
 }
 
 /** Reseñas publicadas de un usuario (PROF-01), de la más reciente a la más antigua. */
-function PublishedReviews({ userId, own }: { userId: string; own: boolean }) {
-  const list = useUserReviews(userId)
-  return (
-    <ProfileReviewList
-      list={list}
-      loadingLabel={own ? 'Cargando tus reseñas…' : 'Cargando sus reseñas…'}
-      emptyMessage={own ? 'Todavía no publicas reseñas. Califica una canción, un álbum o un artista y cuéntanos qué te pareció.' : 'Todavía no publica reseñas.'}
-    />
-  )
+function PublishedReviews({ userId, own, targetType }: { userId: string; own: boolean; targetType: ReviewTargetType | null }) {
+  const list = useUserReviews(userId, targetType)
+  const empty = targetType
+    ? `No hay reseñas de ${FILTER_NOUN[targetType]}.`
+    : own
+      ? 'Todavía no publicas reseñas. Califica una canción, un álbum o un artista y cuéntanos qué te pareció.'
+      : 'Todavía no publica reseñas.'
+  return <ProfileReviewList list={list} loadingLabel={own ? 'Cargando tus reseñas…' : 'Cargando sus reseñas…'} emptyMessage={empty} />
 }
 
 /**
- * "Mis Reseñas" (Figma · Perfil Público, PublishedReviews + ProfileListening). Las reseñas vienen de
- * GET /users/{id}/reviews (PROF-01); "Suena mucho por aquí" sigue en plantilla (PROF-04).
- * `userId` es null mientras carga el perfil.
+ * "Mis Reseñas" (Figma · Perfil Público, PublishedReviews). Las reseñas vienen de
+ * GET /users/{id}/reviews (PROF-01). El panel "Suena mucho por aquí" (ProfileListening) se quitó
+ * hasta que el backend tenga las canciones más escuchadas (PROF-04; decisión del propietario,
+ * 2026-12-15). `userId` es null mientras carga el perfil.
  */
-export function ReviewsTab({ userId, memberSince, own = true }: { userId: string | null; memberSince: string | null; own?: boolean }) {
+export function ReviewsTab({ userId, own = true }: { userId: string | null; own?: boolean }) {
+  const [filter, setFilter] = useState<TargetFilter>('all')
+  const targetType = toTargetType(filter)
   return (
     <>
       <section aria-labelledby="profile-reviews-title" className="flex w-full min-w-0 flex-col gap-3 md:flex-1 md:gap-4">
-        <ListHeader id="profile-reviews-title" title="Reseñas publicadas" />
+        <ListHeader id="profile-reviews-title" title="Reseñas publicadas" filter={filter} onFilter={setFilter} />
         <div className="flex w-full min-w-0 flex-col gap-6">
           {userId ? (
-            <PublishedReviews key={userId} userId={userId} own={own} />
+            <PublishedReviews key={`${userId}:${filter}`} userId={userId} own={own} targetType={targetType} />
           ) : (
             <div aria-hidden="true" className="h-56 w-full rounded-lg bg-surface-input-disabled motion-safe:animate-pulse" />
           )}
         </div>
       </section>
-      <SidePanel label="Suena mucho por aquí">
-        <h2 className="text-xl leading-[1.4] font-semibold text-fg">Suena mucho por aquí</h2>
-        <p className="text-sm leading-[1.4] text-fg-soft">
-          {own ? 'Tus canciones más escuchadas' : 'Sus canciones más escuchadas'} aparecerán aquí. Pendiente del backend.
-        </p>
-        {memberSince && <p className="text-xs leading-[1.4] text-fg-placeholder">{memberSince}</p>}
-      </SidePanel>
     </>
   )
 }
 
 /** Historial de calificaciones de un usuario (PROF-02), del último cambio de puntaje al más antiguo. */
-function RatingHistory({ userId, own }: { userId: string; own: boolean }) {
-  const list = useUserRatings(userId)
+function RatingHistory({ userId, own, targetType }: { userId: string; own: boolean; targetType: ReviewTargetType | null }) {
+  const list = useUserRatings(userId, targetType)
+  const empty = targetType
+    ? `No hay calificaciones de ${FILTER_NOUN[targetType]}.`
+    : own
+      ? 'Todavía no calificas nada. Busca una canción, un álbum o un artista y dale estrellas.'
+      : 'Todavía no califica nada.'
   return (
     <ProfileCursorList
       list={list}
       loadingLabel={own ? 'Cargando tus calificaciones…' : 'Cargando sus calificaciones…'}
-      emptyMessage={own ? 'Todavía no calificas nada. Busca una canción, un álbum o un artista y dale estrellas.' : 'Todavía no califica nada.'}
+      emptyMessage={empty}
       renderItems={(ratings) => (
         <ul aria-label="Calificaciones" className="flex w-full flex-col">
           {ratings.map((rating) => (
@@ -200,14 +232,15 @@ export function RatingsTab({
   count: number | null
   own?: boolean
 }) {
+  const [filter, setFilter] = useState<TargetFilter>('all')
   const title = count === null ? 'Calificaciones' : count === 1 ? '1 calificación' : `${formatCount(count)} calificaciones`
   return (
     <>
       <section aria-labelledby="profile-ratings-title" className="flex w-full min-w-0 flex-col gap-1 md:flex-1">
-        <ListHeader id="profile-ratings-title" title={title} />
+        <ListHeader id="profile-ratings-title" title={title} filter={filter} onFilter={setFilter} />
         <div className="flex w-full min-w-0 flex-col gap-6">
           {userId ? (
-            <RatingHistory key={userId} userId={userId} own={own} />
+            <RatingHistory key={`${userId}:${filter}`} userId={userId} own={own} targetType={toTargetType(filter)} />
           ) : (
             <div aria-hidden="true" className="h-56 w-full rounded-lg bg-surface-input-disabled motion-safe:animate-pulse" />
           )}

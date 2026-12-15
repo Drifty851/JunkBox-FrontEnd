@@ -20,7 +20,7 @@ export function SnippetOpenSpotify({ request, message }: SnippetOpenSpotifyProps
   const player = useOptionalPlayer()
   return (
     <div role="status" className="flex w-full flex-col gap-2">
-      <p className="text-[11px] leading-[1.4] text-fg">{message}</p>
+      <p className="text-[11px] leading-[1.4] text-accent">{message}</p>
       <div className="flex flex-wrap gap-2">
         <a
           href={spotifyUrl('song', request.spotifyId)}

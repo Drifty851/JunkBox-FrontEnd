@@ -110,12 +110,8 @@ export function MiniPlayer() {
         <div role="status" className="flex min-h-[60px] items-center gap-3 px-4 py-2 md:min-h-[76px] md:px-8 xl:px-16">
           {/* En móvil los botones van debajo del texto para que el aviso se lea completo. */}
           <div className="flex min-w-0 flex-1 flex-col gap-2 md:flex-row md:items-center md:gap-3">
-            <p
-              className={cn(
-                'min-w-0 flex-1 text-[13px] leading-[1.4]',
-                state.notice.kind === 'unlinked' || state.notice.kind === 'no-access' ? 'text-accent' : 'text-fg',
-              )}
-            >
+            {/* Todos los avisos del reproductor en naranja (decisión del propietario, 2026-12-15). */}
+            <p className="min-w-0 flex-1 text-[13px] leading-[1.4] text-accent">
               {state.notice.message}{' '}
               {(state.notice.kind === 'unlinked' || state.notice.kind === 'not-premium' || state.notice.kind === 'no-preview') && (
                 <Link to={SETTINGS_PATH} className="rounded font-semibold whitespace-nowrap text-link underline focus-visible:outline-2 focus-visible:outline-fg">

@@ -1,3 +1,4 @@
+import type { ReviewTargetType } from '../../reviews/models/review.types'
 import { request } from '../../../shared/api/httpClient'
 import type {
   CommentPage,
@@ -96,10 +97,17 @@ export const socialApi = {
    * GET /users/{id}/reviews?limit=&cursor= → 200 UserReviewsPage (PROF-01). `{id}` es UUID o
    * username. 400 limit o cursor inválido · 401 · 404 si el usuario no existe.
    */
-  getUserReviews(userId: string, params: { limit?: number; cursor?: string | null }, accessToken: string, signal?: AbortSignal): Promise<UserReviewsPage> {
+  getUserReviews(
+    userId: string,
+    params: { limit?: number; cursor?: string | null; targetType?: ReviewTargetType | null },
+    accessToken: string,
+    signal?: AbortSignal,
+  ): Promise<UserReviewsPage> {
     const query = new URLSearchParams()
     if (params.limit !== undefined) query.set('limit', String(params.limit))
     if (params.cursor) query.set('cursor', params.cursor)
+    // Filtro por tipo (`target_type` = song, album o artist); sin él, todo.
+    if (params.targetType) query.set('target_type', params.targetType)
     const search = query.toString()
     const path = `/users/${encodeURIComponent(userId)}/reviews`
     return request<UserReviewsPage>(search ? `${path}?${search}` : path, { accessToken, signal })
@@ -109,10 +117,17 @@ export const socialApi = {
    * GET /users/{id}/ratings?limit=&cursor= → 200 UserRatingsPage (PROF-02). `{id}` es UUID o
    * username. 400 limit o cursor inválido · 401 · 404 si el usuario no existe.
    */
-  getUserRatings(userId: string, params: { limit?: number; cursor?: string | null }, accessToken: string, signal?: AbortSignal): Promise<UserRatingsPage> {
+  getUserRatings(
+    userId: string,
+    params: { limit?: number; cursor?: string | null; targetType?: ReviewTargetType | null },
+    accessToken: string,
+    signal?: AbortSignal,
+  ): Promise<UserRatingsPage> {
     const query = new URLSearchParams()
     if (params.limit !== undefined) query.set('limit', String(params.limit))
     if (params.cursor) query.set('cursor', params.cursor)
+    // Filtro por tipo (`target_type` = song, album o artist); sin él, todo.
+    if (params.targetType) query.set('target_type', params.targetType)
     const search = query.toString()
     const path = `/users/${encodeURIComponent(userId)}/ratings`
     return request<UserRatingsPage>(search ? `${path}?${search}` : path, { accessToken, signal })

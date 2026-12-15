@@ -77,7 +77,7 @@ export function ProfilePhoto({ photo, fallbackSrc }: ProfilePhotoProps) {
               </button>
               <p className="text-xs leading-[1.4] text-fg-muted">JPEG, PNG o WebP. Las fotos grandes se reducen antes de subirlas.</p>
               {photo.fileError && (
-                <p role="alert" className="text-xs leading-[1.4] text-fg">
+                <p role="alert" className="text-xs leading-[1.4] text-accent">
                   {photo.fileError}
                 </p>
               )}

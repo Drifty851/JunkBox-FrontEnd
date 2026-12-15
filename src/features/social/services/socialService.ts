@@ -1,3 +1,4 @@
+import type { ReviewTargetType } from '../../reviews/models/review.types'
 import { browserTimezone } from '../../../shared/utils/browserTimezone'
 import { authService } from '../../auth/services/authService'
 import { socialApi } from '../infrastructure/socialApi'
@@ -84,13 +85,13 @@ export const socialService = {
   },
 
   /** Una página de las reseñas de un usuario (PROF-01). Sin `cursor`, la primera. */
-  getUserReviewsPage(userId: string, cursor: string | null, signal?: AbortSignal): Promise<UserReviewsPage> {
-    return call((token) => socialApi.getUserReviews(userId, { limit: FEED_PAGE_SIZE, cursor }, token, signal))
+  getUserReviewsPage(userId: string, cursor: string | null, signal?: AbortSignal, targetType: ReviewTargetType | null = null): Promise<UserReviewsPage> {
+    return call((token) => socialApi.getUserReviews(userId, { limit: FEED_PAGE_SIZE, cursor, targetType }, token, signal))
   },
 
   /** Una página del historial de calificaciones de un usuario (PROF-02). Sin `cursor`, la primera. */
-  getUserRatingsPage(userId: string, cursor: string | null, signal?: AbortSignal): Promise<UserRatingsPage> {
-    return call((token) => socialApi.getUserRatings(userId, { limit: FEED_PAGE_SIZE, cursor }, token, signal))
+  getUserRatingsPage(userId: string, cursor: string | null, signal?: AbortSignal, targetType: ReviewTargetType | null = null): Promise<UserRatingsPage> {
+    return call((token) => socialApi.getUserRatings(userId, { limit: FEED_PAGE_SIZE, cursor, targetType }, token, signal))
   },
 
   /** Una página de comentarios principales de una reseña o de respuestas de un comentario. */

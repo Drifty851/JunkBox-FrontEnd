@@ -134,7 +134,7 @@ export function SpotifySection({ link }: SpotifySectionProps) {
         <p
           id="spotify-note"
           role={notice.kind === 'success' ? 'status' : 'alert'}
-          className={cn('text-xs leading-[1.4]', notice.kind === 'no-access' ? 'font-medium text-accent' : 'text-fg-muted')}
+          className={cn('text-xs leading-[1.4]', notice.kind === 'success' ? 'text-fg-muted' : 'font-medium text-accent')}
         >
           {notice.message}
         </p>
@@ -236,7 +236,7 @@ export function ProfileField({ id, label, errorMessage, ...rest }: ProfileFieldP
         />
       </label>
       {invalid && (
-        <p id={fieldDescriptionId(id)} role="alert" className="text-xs leading-[1.4] text-fg-muted">
+        <p id={fieldDescriptionId(id)} role="alert" className="text-xs leading-[1.4] text-accent">
           {errorMessage}
         </p>
       )}
