@@ -57,6 +57,11 @@ export interface PlaybackEngine {
   setVolume: (volume: number) => Promise<void>
   /** Estado actual; null si no se pudo leer (no cambia nada). */
   readState: () => Promise<EngineSnapshot | null>
+  /**
+   * Solo Connect: fija el dispositivo de la cuenta en el que va a sonar (botón "Reproducir en…" del
+   * aviso de la app dormida, 2026-12-15) en lugar de buscar uno de este tipo.
+   */
+  useDevice?: (target: PlaybackTarget) => void
   /** Cada cuánto leer el estado (ms) según esté sonando o en pausa; null = no leer. */
   pollInterval: (paused: boolean) => number | null
   dispose: () => void
@@ -82,8 +87,11 @@ export class EngineUnsupportedError extends Error {
  * la app ("Abrir en Spotify") y la vuelve a pedir al regresar a Junkbox (2026-11-19).
  */
 export class NoDeviceError extends Error {
-  constructor() {
+  /** Otro dispositivo de la cuenta con Spotify activo (por ejemplo, la computadora), si lo hay. */
+  readonly other: PlaybackTarget | null
+  constructor(other: PlaybackTarget | null = null) {
     super('Spotify está dormido en este dispositivo. Abre la canción en Spotify y, al volver, la controlas desde aquí.')
     this.name = 'NoDeviceError'
+    this.other = other
   }
 }

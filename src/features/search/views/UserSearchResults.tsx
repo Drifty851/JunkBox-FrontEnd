@@ -168,7 +168,7 @@ export function UserSearchResults({
           La música se descubre mejor en compañía.
         </h2>
         <p className="text-sm leading-[1.4] text-fg-soft">
-          Sigue a quienes te inspiran. Sus reseñas aparecerán en la pestaña Siguiendo de tu inicio.
+          Sigue a quienes conozcas o que te interesen. Sus reseñas aparecerán en la pestaña Siguiendo de tu inicio.
         </p>
       </aside>
     </div>

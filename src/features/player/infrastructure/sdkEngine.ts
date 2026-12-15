@@ -32,7 +32,13 @@ const INACTIVE: EngineSnapshot = { active: false, paused: true, positionMs: 0, d
  * Motor del Web Playback SDK (escritorio): Junkbox aparece como un dispositivo de Spotify y la
  * música suena en la pestaña. Es el comportamiento de §11.2, movido aquí desde PlayerProvider.
  */
-export function createSdkEngine(getToken: () => Promise<string>, initialVolume: number, callbacks: EngineCallbacks): PlaybackEngine {
+export function createSdkEngine(
+  getToken: () => Promise<string>,
+  initialVolume: number,
+  callbacks: EngineCallbacks,
+  /** Espera máxima a que el SDK arranque: 15 s en escritorio; en Android se prueba con menos. */
+  readyTimeoutMs = 15000,
+): PlaybackEngine {
   let player: SdkPlayer | null = null
   let device: Promise<PlaybackTarget> | null = null
 
@@ -62,8 +68,8 @@ export function createSdkEngine(getToken: () => Promise<string>, initialVolume: 
         created.addListener('authentication_error', ({ message }) =>
           reject(/scope/i.test(message) ? new EngineUnsupportedError(message, 'scopes') : new SpotifyError(401, message)),
         )
-        // Sin respuesta en 15 s (navegador que no termina de iniciar el SDK): se pasa a Connect.
-        setTimeout(() => reject(new EngineUnsupportedError('Spotify tardó demasiado en preparar el reproductor.')), 15000)
+        // Sin respuesta a tiempo (navegador que no termina de iniciar el SDK): se pasa a Connect.
+        setTimeout(() => reject(new EngineUnsupportedError('Spotify tardó demasiado en preparar el reproductor.')), readyTimeoutMs)
       })
       created.addListener('player_state_changed', (sdk) => callbacks.onState(sdk ? toSnapshot(sdk) : INACTIVE))
       created.addListener('account_error', () => callbacks.onError('not-premium'))

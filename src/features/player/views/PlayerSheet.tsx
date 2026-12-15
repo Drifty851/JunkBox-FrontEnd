@@ -61,9 +61,9 @@ export function PlayerSheet() {
           type="button"
           onClick={() => setExpanded(false)}
           aria-label="Reducir reproductor"
-          className={cn(ICON_BUTTON, 'size-9 self-start rotate-180')}
+          className={cn(ICON_BUTTON, 'size-11 self-start rotate-180')}
         >
-          <MaskIcon src={chevronUpIcon} size={20} className="bg-fg" />
+          <MaskIcon src={chevronUpIcon} size={24} className="bg-fg" />
         </button>
 
         {/* Carátula y título abren la ficha de la canción y cierran la vista (2026-11-15). */}
@@ -93,10 +93,11 @@ export function PlayerSheet() {
           </div>
         </div>
 
+        {/* Botones grandes para tocarlos con facilidad (2026-12-15). */}
         <div className="flex items-center gap-8">
-          <RestartButton className="size-11" />
-          <PlayPauseButton size={28} className="size-14 bg-surface-input-disabled" />
-          <FinishButton className="size-11" />
+          <RestartButton iconSize={28} className="size-14" />
+          <PlayPauseButton size={32} className="size-16 bg-surface-input-disabled" />
+          <FinishButton iconSize={28} className="size-14" />
         </div>
 
         <VolumeControl className="w-full max-w-72" sliderClassName="min-w-0 flex-1" />

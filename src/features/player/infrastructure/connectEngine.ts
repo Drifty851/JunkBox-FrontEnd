@@ -4,15 +4,29 @@ import { spotifyApi, SpotifyError } from './spotifyApi'
 
 /** Tipos de dispositivo de Spotify que corresponden a "este teléfono o tableta". */
 const HANDHELD = new Set(['smartphone', 'tablet'])
+/** Tipo de la app de escritorio de Spotify (escritorio sin DRM, 2026-12-15). */
+const COMPUTER = new Set(['computer'])
+
+/** Tipo de dispositivo que se busca: el teléfono o la tableta, o la computadora. */
+export type ConnectDeviceKind = 'handheld' | 'computer'
 
 /**
- * El teléfono o la tableta en el que suena la música: el activo de esos tipos o, si no hay, el
- * primero. La Web API no dice cuál es "este" dispositivo; si hay varios, el activo es el que el
- * usuario tiene en la mano.
+ * Al volver de abrir Spotify, la app tarda un momento en aparecer en la lista de dispositivos: se
+ * vuelve a preguntar antes de decir que está dormida.
  */
-function pickDevice(devices: SpotifyDevice[]): SpotifyDevice | null {
-  const handheld = devices.filter((device) => device.id && HANDHELD.has(device.type.toLowerCase()))
-  return handheld.find((device) => device.is_active) ?? handheld[0] ?? null
+const DEVICE_RETRY_MS = [600, 900]
+const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms))
+
+/**
+ * El dispositivo en el que suena la música: el activo del tipo buscado o, si no hay, el primero de
+ * ese tipo. La Web API no dice cuál es "este" dispositivo; si hay varios, el activo es el que el
+ * usuario tiene en la mano. Antes solo se buscaban teléfonos y tabletas, y en escritorio sin DRM la
+ * app de Spotify de la computadora nunca se encontraba ("Spotify está dormido" sonando, 2026-12-15).
+ */
+function pickDevice(devices: SpotifyDevice[], kind: ConnectDeviceKind): SpotifyDevice | null {
+  const types = kind === 'handheld' ? HANDHELD : COMPUTER
+  const matching = devices.filter((device) => device.id && types.has(device.type.toLowerCase()))
+  return matching.find((device) => device.is_active) ?? matching[0] ?? null
 }
 
 const toTarget = (device: SpotifyDevice): PlaybackTarget => ({
@@ -22,33 +36,54 @@ const toTarget = (device: SpotifyDevice): PlaybackTarget => ({
 })
 
 /**
- * Motor de Spotify Connect (teléfonos y tabletas, decisión del propietario, 2026-11-19): la música
- * suena en la app de Spotify del dispositivo y Junkbox la controla con la Web API
- * (scopes user-read-playback-state y user-modify-playback-state, que ya pide la vinculación).
- * No hay eventos: el estado se lee con GET /v1/me/player (cada 1 s mientras suena, cada 5 s en
- * pausa), así que también se reflejan los cambios hechos desde la app de Spotify.
+ * Motor de Spotify Connect (teléfonos y tabletas, decisión del propietario, 2026-11-19; también
+ * escritorio sin DRM): la música suena en la app de Spotify del dispositivo y Junkbox la controla
+ * con la Web API (scopes user-read-playback-state y user-modify-playback-state, que ya pide la
+ * vinculación). No hay eventos: el estado se lee con GET /v1/me/player (cada 1 s mientras suena,
+ * cada 5 s en pausa), así que también se reflejan los cambios hechos desde la app de Spotify.
  */
-export function createConnectEngine(getToken: () => Promise<string>): PlaybackEngine {
+export function createConnectEngine(getToken: () => Promise<string>, kind: ConnectDeviceKind): PlaybackEngine {
   let target: PlaybackTarget | null = null
+  /** Dispositivo elegido por el usuario en "Reproducir en…": se usa en lugar de buscar. */
+  let pinned: PlaybackTarget | null = null
 
   async function prepare(): Promise<PlaybackTarget> {
-    const device = pickDevice(await spotifyApi.devices(await getToken()))
-    if (!device) throw new NoDeviceError()
-    target = toTarget(device)
-    return target
+    if (pinned) {
+      target = pinned
+      return pinned
+    }
+    for (let attempt = 0; ; attempt++) {
+      const devices = await spotifyApi.devices(await getToken())
+      const device = pickDevice(devices, kind)
+      if (device) {
+        target = toTarget(device)
+        return target
+      }
+      if (attempt >= DEVICE_RETRY_MS.length) {
+        // Otro dispositivo de la cuenta con Spotify activo: el aviso ofrece reproducir ahí.
+        const other = devices.find((candidate) => candidate.id && candidate.is_active)
+        throw new NoDeviceError(other ? toTarget(other) : null)
+      }
+      await sleep(DEVICE_RETRY_MS[attempt])
+    }
   }
 
-  /** Orden al dispositivo elegido; si Spotify ya no lo encuentra (app cerrada), avisa. */
+  /**
+   * Orden al dispositivo elegido. Si Spotify ya no lo encuentra (404: la app se reinició y cambió de
+   * id), se busca otra vez y se repite una vez; si sigue sin estar, avisa que está dormida.
+   */
   async function send(action: (token: string, deviceId: string) => Promise<void>): Promise<void> {
-    const current = target ?? (await prepare())
-    try {
-      await action(await getToken(), current.deviceId)
-    } catch (error) {
-      if (error instanceof SpotifyError && error.status === 404) {
+    for (let attempt = 0; ; attempt++) {
+      const current = target ?? (await prepare())
+      try {
+        await action(await getToken(), current.deviceId)
+        return
+      } catch (error) {
+        if (!(error instanceof SpotifyError && error.status === 404)) throw error
         target = null
-        throw new NoDeviceError()
+        pinned = null
+        if (attempt >= 1) throw new NoDeviceError()
       }
-      throw error
     }
   }
 
@@ -57,8 +92,10 @@ export function createConnectEngine(getToken: () => Promise<string>): PlaybackEn
     unlockAudio: () => undefined,
     prepare,
     async play(spotifyId, positionMs = 0) {
-      // Se vuelve a elegir el dispositivo en cada canción: la app pudo cerrarse o cambiar.
+      // Se vuelve a elegir el dispositivo en cada canción: la app pudo cerrarse o cambiar. El que se
+      // eligió en "Reproducir en…" vale solo para esta canción; las siguientes buscan otra vez aquí.
       await prepare()
+      pinned = null
       await send((token, deviceId) => spotifyApi.play(token, deviceId, spotifyId, positionMs))
     },
     pause: () => send((token, deviceId) => spotifyApi.pause(token, deviceId)),
@@ -88,9 +125,14 @@ export function createConnectEngine(getToken: () => Promise<string>): PlaybackEn
           : null,
       }
     },
+    useDevice(device) {
+      pinned = device
+      target = device
+    },
     pollInterval: (paused) => (paused ? 5000 : 1000),
     dispose() {
       target = null
+      pinned = null
     },
   }
 }

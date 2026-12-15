@@ -2,9 +2,9 @@ import { spotifyUrl } from '../../catalog/models/catalogPaths'
 import { useOptionalPlayer } from '../controllers/playerContext'
 import type { SnippetRequest } from '../models/player'
 
-/** Botón pequeño de los avisos del fragmento (mismo estilo que los del MiniPlayer, más compacto). */
+/** Botón de los avisos del fragmento (mismo estilo que los del MiniPlayer; 44 de alto en el celular). */
 const BUTTON =
-  'flex h-8 cursor-pointer items-center justify-center rounded-lg px-3 text-xs leading-[1.4] font-medium whitespace-nowrap focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-fg'
+  'flex h-11 md:h-8 cursor-pointer items-center justify-center rounded-lg px-3 text-xs leading-[1.4] font-medium whitespace-nowrap focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-fg'
 
 interface SnippetOpenSpotifyProps {
   request: SnippetRequest

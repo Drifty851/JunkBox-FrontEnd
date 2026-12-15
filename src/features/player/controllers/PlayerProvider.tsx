@@ -9,7 +9,7 @@ import { spotifyApi, SpotifyError } from '../infrastructure/spotifyApi'
 import { EngineUnsupportedError, NoDeviceError, type EngineSnapshot, type PlaybackEngine, type PlaybackMode, type PlaybackTarget } from '../models/playback'
 import { INITIAL_PLAYER_STATE, type PlayerNotice, type PlayerState, type SnippetRequest } from '../models/player'
 import { SPOTIFY_NO_ACCESS_MESSAGE } from '../models/spotify'
-import { detectPlaybackMode } from '../services/playbackMode'
+import { detectPlaybackMode, markAndroidSdkUnsupported } from '../services/playbackMode'
 import { spotifyAuthService } from '../services/spotifyAuthService'
 import { PlayerContext, type PlayerContextValue } from './playerContext'
 
@@ -36,6 +36,16 @@ const CONNECT_SETTLE_MS = 700
  * margen pueden traer el estado anterior y deshacer lo que ya muestra el MiniPlayer: se descartan.
  */
 const COMMAND_GRACE_MS = 900
+/** Android (SDK a prueba): espera a que arranque el SDK y a que la canción empiece a sonar. */
+const ANDROID_SDK_READY_MS = 6000
+const ANDROID_SDK_PLAY_MS = 5000
+/**
+ * Fragmento con Spotify: margen alrededor del inicio del tramo para dar por hecho que Spotify ya
+ * saltó ahí. Antes, la primera lectura podía traer la posición de la canción anterior (la misma del
+ * MiniPlayer) y el fragmento se daba por terminado al instante: sonaba, pero no se iluminaba
+ * (2026-12-15).
+ */
+const SNIPPET_ARRIVAL_MS = 2500
 
 /** Modo desarrollo de Spotify: 403 "User not registered in the Developer Dashboard". */
 const isNotRegistered = (error: unknown): boolean =>
@@ -70,7 +80,7 @@ function noticeFor(error: unknown, spotifyId: string | null, desktopWithoutDrm: 
   if (error instanceof PreviewUnavailableError) return notice('no-preview')
   if (error instanceof PreviewBusyError) return notice('preview-busy')
   if (error instanceof NoDeviceError && desktopWithoutDrm) return notice('no-drm')
-  if (error instanceof NoDeviceError) return { ...notice('no-device'), spotifyId: spotifyId ?? undefined }
+  if (error instanceof NoDeviceError) return { ...notice('no-device'), spotifyId: spotifyId ?? undefined, otherDevice: error.other ?? undefined }
   if (error instanceof SpotifyError && error.premiumRequired) return notice('not-premium')
   if (isNotRegistered(error)) return notice('no-access')
   // El backend dice que la cuenta no está vinculada (o el usuario quitó el acceso desde Spotify).
@@ -101,6 +111,10 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
   const modeRef = useRef<PlaybackMode | null>(null)
   /** Escritorio sin Widevine (Safari, Firefox o Brave con el DRM apagado): usa Connect. */
   const noDrmRef = useRef(false)
+  /** Teléfono o tableta: Connect busca la app de Spotify de ese tipo de dispositivo. */
+  const handheldRef = useRef(false)
+  /** SDK a prueba en Android: hasta que suene una canción, si falla se pasa a Connect. */
+  const tentativeRef = useRef(false)
   const volumeRef = useRef(INITIAL_PLAYER_STATE.volume)
   const lastPositionRef = useRef(0)
   /** Última canción pedida (para "Abrir en Spotify" si la app está dormida). */
@@ -210,9 +224,16 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
       const getToken = () => spotifyAuthService.getAccessToken(forUser)
       engineRef.current =
         mode === 'sdk'
-          ? createSdkEngine(getToken, volumeRef.current, {
+          ? createSdkEngine(
+              getToken,
+              volumeRef.current,
+              {
               onState: applySnapshot,
-              onError: (kind) => update({ loading: false, notice: notice(kind) }),
+              // A prueba en Android, un fallo al sonar no se muestra: se pasa a la app de Spotify.
+              onError: (kind) => {
+                if (tentativeRef.current && kind === 'error') return
+                update({ loading: false, notice: notice(kind) })
+              },
               onSessionLost: (error) => {
                 if (error instanceof SpotifyError && error.notLinked) {
                   showError(error)
@@ -223,38 +244,74 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
                 resetEngine()
                 setState((current) => ({ ...current, paused: true, loading: false }))
               },
-            })
-          : createConnectEngine(getToken)
+              },
+              tentativeRef.current ? ANDROID_SDK_READY_MS : undefined,
+            )
+          : createConnectEngine(getToken, handheldRef.current ? 'handheld' : 'computer')
       return engineRef.current
     },
     [applySnapshot, update, showError, resetEngine],
   )
 
+  /**
+   * El SDK no sirve en este navegador: se suelta y queda Spotify Connect. En Android (a prueba) se
+   * recuerda para no volver a intentarlo.
+   */
+  const fallbackToConnect = useCallback((error: EngineUnsupportedError) => {
+    engineRef.current?.dispose()
+    engineRef.current = null
+    modeRef.current = 'connect'
+    if (tentativeRef.current) markAndroidSdkUnsupported()
+    tentativeRef.current = false
+    // El SDK no arrancó en un equipo de escritorio: mismo aviso que sin Widevine. Si fue por los
+    // permisos del token (SPOT-02), el aviso es el de abrir la app de Spotify, como en el celular.
+    noDrmRef.current = error.reason === 'browser' && !handheldRef.current
+  }, [])
+
   /** Prepara el dispositivo; si el navegador no admite el SDK, pasa a Connect. */
   const prepareEngine = useCallback(
-    async (forUser: string): Promise<{ engine: PlaybackEngine; target: PlaybackTarget }> => {
+    async (forUser: string, device: PlaybackTarget | null = null): Promise<{ engine: PlaybackEngine; target: PlaybackTarget }> => {
       if (!modeRef.current) {
         const choice = await detectPlaybackMode()
         modeRef.current = choice.mode
         noDrmRef.current = choice.desktopWithoutDrm
+        handheldRef.current = choice.handheld
+        tentativeRef.current = choice.tentative
       }
       let engine = getEngine(forUser)
+      // "Reproducir en…" (aviso de la app dormida): suena en ese dispositivo de la cuenta.
+      if (device) engine.useDevice?.(device)
       try {
         return { engine, target: await engine.prepare() }
       } catch (error) {
         if (!(error instanceof EngineUnsupportedError)) throw error
-        engine.dispose()
-        engineRef.current = null
-        modeRef.current = 'connect'
-        // El SDK no arrancó en un equipo de escritorio: mismo aviso que sin Widevine. Si fue por los
-        // permisos del token (SPOT-02), el aviso es el de abrir la app de Spotify, como en el celular.
-        noDrmRef.current = error.reason === 'browser'
+        fallbackToConnect(error)
         engine = getEngine(forUser)
+        if (device) engine.useDevice?.(device)
         return { engine, target: await engine.prepare() }
       }
     },
-    [getEngine],
+    [getEngine, fallbackToConnect],
   )
+
+  /**
+   * SDK a prueba en Android: después de pedir la canción, espera a que de verdad suene. Si no suena
+   * a tiempo, lanza EngineUnsupportedError para pasar a la app de Spotify. Si suena, el SDK queda.
+   */
+  const confirmTentative = useCallback(async (engine: PlaybackEngine): Promise<void> => {
+    if (!tentativeRef.current || engine.mode !== 'sdk') return
+    const deadline = Date.now() + ANDROID_SDK_PLAY_MS
+    while (Date.now() < deadline) {
+      await sleep(400)
+      const snapshot = await engine.readState().catch(() => null)
+      if (snapshot && !snapshot.paused && snapshot.positionMs > 0) {
+        tentativeRef.current = false
+        return
+      }
+    }
+    void engine.pause().catch(() => undefined)
+    throw new EngineUnsupportedError('El reproductor de Spotify no suena en este navegador.')
+  }, [])
 
   /**
    * Ejecuta una orden del motor; si falla (por ejemplo, la app de Spotify se durmió), avisa. Un 403
@@ -321,6 +378,8 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
         if (snippetRef.current === entry) stopSnippet()
       }
       const since = Date.now()
+      /** Spotify ya está en el tramo (la vista previa empieza en 0 y no lo necesita). */
+      let arrived = entry.preview
       const tick = () => {
         void entry.engine
           .readState()
@@ -331,6 +390,15 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
             // ("track relinking") y el fragmento nunca se iluminaba (2026-12-13).
             const otherTrack = snapshot.track?.spotifyId && snapshot.track.spotifyId !== entry.spotifyId
             if (!entry.preview && otherTrack && Date.now() - since < 3000) return
+            if (!arrived) {
+              // Hasta que suene dentro del tramo, las lecturas pueden ser de la canción anterior: no se
+              // termina ni se ilumina nada. Si Spotify no informa la posición esperada en 4 s pero
+              // suena, se acepta.
+              const near =
+                snapshot.positionMs >= entry.startMs - SNIPPET_ARRIVAL_MS && snapshot.positionMs <= entry.startMs + SNIPPET_ARRIVAL_MS * 2
+              if (snapshot.paused || (!near && Date.now() - since < 4000)) return
+              arrived = true
+            }
             const progress = Math.min(entry.durationMs, Math.max(0, snapshot.positionMs - (entry.preview ? 0 : entry.startMs)))
             if (progress >= entry.durationMs - 150) return finish()
             if (!snapshot.paused) entry.started = true
@@ -399,14 +467,26 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
         return
       }
       update({ snippet: { key: request.key, status: 'loading', progressMs: 0, durationMs: request.durationMs, preview: false } })
+      /** Pide el tramo; en Android, si el SDK no suena, se repite con la app de Spotify. */
+      const start = async (): Promise<PlaybackEngine | null> => {
+        const { engine } = await prepareEngine(userId)
+        if (snippetRequestRef.current !== request.key) return null
+        detachedRef.current = true
+        activeRef.current = false
+        try {
+          await engine.play(request.spotifyId, request.startMs)
+          await confirmTentative(engine)
+          return engine
+        } catch (error) {
+          if (!(error instanceof EngineUnsupportedError)) throw error
+          fallbackToConnect(error)
+          return start()
+        }
+      }
       void (async () => {
         try {
-          const { engine } = await prepareEngine(userId)
-          if (snippetRequestRef.current !== request.key) return
-          detachedRef.current = true
-          activeRef.current = false
-          await engine.play(request.spotifyId, request.startMs)
-          if (snippetRequestRef.current !== request.key) return
+          const engine = await start()
+          if (!engine || snippetRequestRef.current !== request.key) return
           const entry = { ...request, engine, preview: false, timers: [], started: false }
           snippetRef.current = entry
           watchSnippet(entry)
@@ -436,7 +516,7 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
         }
       })()
     },
-    [userId, linked, update, prepareEngine, stopSnippet, pauseForSnippet, playSnippetPreview, watchSnippet],
+    [userId, linked, update, prepareEngine, confirmTentative, fallbackToConnect, stopSnippet, pauseForSnippet, playSnippetPreview, watchSnippet],
   )
 
   /**
@@ -497,7 +577,7 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
    * vuelve a pedir desde 0:00: Junkbox la toma desde donde va.
    */
   const startPlayback = useCallback(
-    (spotifyId: string, force: boolean, adopt = false) => {
+    (spotifyId: string, force: boolean, adopt = false, device: PlaybackTarget | null = null) => {
       if (!userId) return
       stopSnippet()
       requestedRef.current = spotifyId
@@ -516,7 +596,7 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
       // intenta reproducir y el SDK (account_error) o Spotify (403 PREMIUM_REQUIRED) lo avisan.
       const attempt = async (retried: boolean): Promise<void> => {
         try {
-          const { engine, target } = await prepareEngine(userId)
+          const { engine, target } = await prepareEngine(userId, device)
           update({ mode: engine.mode, deviceName: target.deviceName, supportsVolume: target.supportsVolume, previewMessage: null })
           if (!force) {
             // Spotify solo deja sonar un dispositivo a la vez: si ya suena en otro, se pregunta.
@@ -537,6 +617,7 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
             }
           }
           await engine.play(spotifyId, resumeAt)
+          await confirmTentative(engine)
           lastPositionRef.current = resumeAt
           activeRef.current = true
           if (engine.mode === 'connect') {
@@ -547,6 +628,12 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
             if (snapshot) applySnapshot(snapshot)
           }
         } catch (error) {
+          // Android: el SDK no sonó; se repite con la app de Spotify (Connect).
+          if (error instanceof EngineUnsupportedError) {
+            fallbackToConnect(error)
+            await attempt(retried)
+            return
+          }
           // Sesión de Spotify perdida: token nuevo, motor nuevo y un reintento sin avisar.
           if (!retried && isSessionError(error)) {
             resetEngine()
@@ -566,10 +653,13 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
       }
       void attempt(false)
     },
-    [userId, linked, prepareEngine, update, applySnapshot, showError, resetEngine, startPreview, stopSnippet],
+    [userId, linked, prepareEngine, confirmTentative, fallbackToConnect, update, applySnapshot, showError, resetEngine, startPreview, stopSnippet],
   )
 
   const play = useCallback((spotifyId: string) => startPlayback(spotifyId, false), [startPlayback])
+
+  /** "Reproducir en…": la app de este dispositivo está dormida y suena en otro de la cuenta. */
+  const playOn = useCallback((spotifyId: string, device: PlaybackTarget) => startPlayback(spotifyId, true, false, device), [startPlayback])
 
   const playPreview = useCallback((spotifyId: string) => startPreview(spotifyId, 'no-app'), [startPreview])
 
@@ -745,6 +835,7 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
       engineRef.current?.dispose()
       engineRef.current = null
       modeRef.current = null
+      tentativeRef.current = false
       lastPositionRef.current = 0
       activeRef.current = false
       volumeRef.current = INITIAL_PLAYER_STATE.volume
@@ -755,8 +846,8 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
   )
 
   const value = useMemo<PlayerContextValue>(
-    () => ({ state, play, playPreview, playSnippet, stopSnippet, confirmSwitch, cancelSwitch, togglePlay, restart, seek, finish, setVolume, close, setExpanded }),
-    [state, play, playPreview, playSnippet, stopSnippet, confirmSwitch, cancelSwitch, togglePlay, restart, seek, finish, setVolume, close, setExpanded],
+    () => ({ state, play, playOn, playPreview, playSnippet, stopSnippet, confirmSwitch, cancelSwitch, togglePlay, restart, seek, finish, setVolume, close, setExpanded }),
+    [state, play, playOn, playPreview, playSnippet, stopSnippet, confirmSwitch, cancelSwitch, togglePlay, restart, seek, finish, setVolume, close, setExpanded],
   )
 
   return <PlayerContext.Provider value={value}>{children}</PlayerContext.Provider>

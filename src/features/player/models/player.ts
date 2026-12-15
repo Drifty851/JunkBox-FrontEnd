@@ -1,4 +1,4 @@
-import type { PlaybackMode } from './playback'
+import type { PlaybackMode, PlaybackTarget } from './playback'
 
 /**
  * Modelo del reproductor (MiniPlayer de Figma; suena con el Web Playback SDK en escritorio o con
@@ -34,6 +34,8 @@ export interface PlayerNotice {
   message: string
   /** `no-device`: canción pedida, para abrirla en la app de Spotify y reintentarla al volver. */
   spotifyId?: string
+  /** `no-device`: otro dispositivo de la cuenta con Spotify activo, para reproducir ahí. */
+  otherDevice?: PlaybackTarget
 }
 
 /**

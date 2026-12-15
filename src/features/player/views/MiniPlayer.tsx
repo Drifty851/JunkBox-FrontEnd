@@ -12,9 +12,12 @@ import { formatPlaybackTime } from '../models/player'
 import { FinishButton, ICON_BUTTON, PlayPauseButton, ProgressBar, RestartButton, VolumeControl } from './PlayerControls'
 import { PlayerSheet } from './PlayerSheet'
 
-/** Botón pequeño de Figma (Variant=Button, alto 32) para los avisos con decisión. */
+/**
+ * Botón pequeño de Figma (Variant=Button, alto 32) para los avisos con decisión; en el celular mide
+ * 44 de alto para tocarlo con facilidad (2026-12-15).
+ */
 const SWITCH_BUTTON =
-  'flex h-8 cursor-pointer items-center justify-center rounded-lg px-3 text-sm leading-[1.4] font-medium whitespace-nowrap focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-fg'
+  'flex h-11 md:h-8 cursor-pointer items-center justify-center rounded-lg px-3 text-sm leading-[1.4] font-medium whitespace-nowrap focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-fg'
 
 function Artwork({ url, className }: { url: string | null; className: string }) {
   return (
@@ -55,11 +58,12 @@ function NowPlaying({ title, artist, artworkClass, className }: { title: string;
   )
 }
 
-function CloseButton() {
+/** X: 24 px en escritorio (Figma); en el celular, 44 px con el icono de 20 (2026-12-15). */
+function CloseButton({ className = 'size-6', iconSize = 16 }: { className?: string; iconSize?: number }) {
   const { close } = usePlayer()
   return (
-    <button type="button" onClick={close} aria-label="Cerrar reproductor" className={cn(ICON_BUTTON, 'size-6')}>
-      <MaskIcon src={xIcon} size={16} className="bg-fg" />
+    <button type="button" onClick={close} aria-label="Cerrar reproductor" className={cn(ICON_BUTTON, className)}>
+      <MaskIcon src={xIcon} size={iconSize} className="bg-fg" />
     </button>
   )
 }
@@ -71,7 +75,7 @@ function CloseButton() {
  * junto al icono volume-2 en escritorio, el aviso sin Spotify Premium y la vista ampliada.
  */
 export function MiniPlayer() {
-  const { state, setExpanded, confirmSwitch, cancelSwitch, playPreview } = usePlayer()
+  const { state, setExpanded, confirmSwitch, cancelSwitch, playPreview, playOn } = usePlayer()
   if (!state.visible) return null
 
   if (state.pendingSwitch) {
@@ -100,6 +104,7 @@ export function MiniPlayer() {
 
   if (state.notice) {
     const appSpotifyId = state.notice.kind === 'no-device' ? (state.notice.spotifyId ?? null) : null
+    const otherDevice = state.notice.otherDevice ?? null
     return (
       <section aria-label="Reproductor" className="border-t border-line bg-surface-nav">
         <div role="status" className="flex min-h-[60px] items-center gap-3 px-4 py-2 md:min-h-[76px] md:px-8 xl:px-16">
@@ -133,6 +138,16 @@ export function MiniPlayer() {
                 >
                   Abrir en Spotify
                 </a>
+                {/* Spotify suena en otro dispositivo de la cuenta (por ejemplo, la computadora): ahí (2026-12-15). */}
+                {otherDevice && (
+                  <button
+                    type="button"
+                    onClick={() => playOn(appSpotifyId, otherDevice)}
+                    className={SWITCH_BUTTON + ' border border-line text-fg hover:bg-surface-input-disabled'}
+                  >
+                    Reproducir en «{otherDevice.deviceName}»
+                  </button>
+                )}
                 <button
                   type="button"
                   onClick={() => playPreview(appSpotifyId)}
@@ -143,7 +158,7 @@ export function MiniPlayer() {
               </div>
             )}
           </div>
-          <CloseButton />
+          <CloseButton className="size-11 md:size-6" />
         </div>
       </section>
     )
@@ -151,9 +166,9 @@ export function MiniPlayer() {
 
   const title = state.track?.title ?? 'Preparando el reproductor…'
   const artist = state.track?.artist ?? 'Spotify'
-  const expandButton = (
-    <button type="button" onClick={() => setExpanded(true)} aria-label="Ampliar reproductor" aria-haspopup="dialog" className={cn(ICON_BUTTON, 'size-6')}>
-      <MaskIcon src={chevronUpIcon} size={20} className="bg-fg" />
+  const expandButton = (iconSize: number, className: string) => (
+    <button type="button" onClick={() => setExpanded(true)} aria-label="Ampliar reproductor" aria-haspopup="dialog" className={cn(ICON_BUTTON, className)}>
+      <MaskIcon src={chevronUpIcon} size={iconSize} className="bg-fg" />
     </button>
   )
 
@@ -185,15 +200,21 @@ export function MiniPlayer() {
             </Link>
           </p>
         )}
-        {/* Móvil (MiniPlayer-04): artwork 36, título y artista, pausa, flecha y cerrar; progreso de 2 px abajo. */}
+        {/*
+          Móvil (MiniPlayer-04): artwork, título y artista, pausa, flecha y cerrar; progreso abajo. Los
+          botones miden 44 px y la barra 4 px de grosor para tocarlos con facilidad (petición del
+          propietario, 2026-12-15; Figma: artwork 36, botones de 24 a 28 y barra de 2 px).
+        */}
         <div className="md:hidden">
-          <div className="flex h-[60px] items-center gap-3 px-4">
-            <NowPlaying title={title} artist={artist} artworkClass="size-9" className="flex-1" />
-            <PlayPauseButton className="size-7" />
-            {expandButton}
-            <CloseButton />
+          <div className="flex h-16 items-center gap-1 pr-2 pl-4">
+            <NowPlaying title={title} artist={artist} artworkClass="size-10" className="mr-2 flex-1" />
+            <PlayPauseButton size={28} className="size-11" />
+            {expandButton(24, 'size-11')}
+            <CloseButton className="size-11" iconSize={20} />
           </div>
-          <ProgressBar thickness={2} className="w-full" />
+          <div className="flex h-6 items-center">
+            <ProgressBar thickness={4} className="w-full" />
+          </div>
         </div>
 
         {/* Escritorio (MiniPlayer-03): alto 76, padding 64, separación 12. */}
@@ -207,7 +228,7 @@ export function MiniPlayer() {
           <ProgressBar thickness={3} className="min-w-0 flex-1" />
           <span className="text-[11px] leading-[1.4] text-fg-placeholder tabular-nums">{formatPlaybackTime(state.durationMs)}</span>
           <VolumeControl sliderClassName="w-20 lg:w-24" />
-          {expandButton}
+          {expandButton(20, 'size-6')}
           <CloseButton />
         </div>
       </section>

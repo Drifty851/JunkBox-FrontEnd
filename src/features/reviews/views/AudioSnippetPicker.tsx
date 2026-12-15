@@ -102,7 +102,7 @@ function SnippetPickerControl({ spotifyId, trackMs, title, value, onChange, with
   const playedUntil = selection.startMs + selection.durationMs * progress
   const barCount = stripWidth > 0 ? Math.floor(stripWidth / BAR_PITCH) : 0
 
-  /** Borde de la selección (Start/End handle de Figma: barra de 40 de alto); el área táctil es de 24. */
+  /** Borde de la selección (Start/End handle de Figma: barra de 40 de alto); el área táctil es de 24 (40 en el celular). */
   const handle = ({ drag, label, atPx, valueMs, maxMs }: { drag: 'start' | 'end'; label: string; atPx: number; valueMs: number; maxMs: number }) => (
     <span
       role="slider"
@@ -118,7 +118,7 @@ function SnippetPickerControl({ spotifyId, trackMs, title, value, onChange, with
       onPointerUp={endDrag}
       onPointerCancel={endDrag}
       onKeyDown={onHandleKey(drag)}
-      className="absolute top-0 flex h-10 w-6 -translate-x-1/2 cursor-ew-resize touch-none justify-center rounded focus-visible:outline-2 focus-visible:outline-fg"
+      className="absolute top-0 flex h-10 w-10 -translate-x-1/2 md:w-6 cursor-ew-resize touch-none justify-center rounded focus-visible:outline-2 focus-visible:outline-fg"
       style={{ left: atPx }}
     >
       <span className="h-10 w-1.5 rounded-[2px] bg-fg" />
@@ -133,9 +133,13 @@ function SnippetPickerControl({ spotifyId, trackMs, title, value, onChange, with
           type="button"
           onClick={togglePlay}
           aria-label={playing ? 'Detener el fragmento' : `Escuchar el fragmento elegido de ${title}`}
-          className="flex size-6 cursor-pointer items-center justify-center rounded-full focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-fg"
+          className="flex size-11 cursor-pointer items-center justify-center rounded-full focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-fg md:size-6"
         >
-          <MaskIcon src={playing ? pauseIcon : playCircleIcon} size={24} className="bg-fg" />
+          {/*
+            En el celular el botón mide 44 px con el icono de 32 (2026-12-15); en escritorio, 24 (Figma).
+            `!` porque MaskIcon fija el tamaño en línea.
+          */}
+          <MaskIcon src={playing ? pauseIcon : playCircleIcon} size={32} className="bg-fg md:size-6!" />
         </button>
       </div>
 

@@ -46,9 +46,10 @@ export function SnippetPlayer({ playKey, spotifyId, startMs, durationMs, title, 
           disabled={!player}
           aria-label={playing ? `Detener el fragmento de ${title}` : `Reproducir el fragmento de ${title}`}
           aria-busy={snippet?.status === 'loading' || undefined}
-          className="flex size-8 shrink-0 cursor-pointer items-center justify-center rounded-full bg-action focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-fg disabled:cursor-default"
+          className="flex size-11 shrink-0 cursor-pointer items-center justify-center rounded-full bg-action focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-fg disabled:cursor-default md:size-8"
         >
-          <MaskIcon src={playing ? pauseIcon : playIcon} size={14} className="bg-on-action" />
+          {/* 44 px en el celular para tocarlo con facilidad (2026-12-15); 32 en escritorio (Figma). */}
+          <MaskIcon src={playing ? pauseIcon : playIcon} size={16} className="bg-on-action" />
         </button>
         <div className="flex min-w-0 flex-1 flex-col">
           <div aria-hidden="true" className="flex h-10 w-full items-center gap-1">
